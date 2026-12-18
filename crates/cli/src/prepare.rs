@@ -37,6 +37,9 @@ pub fn prepare(
     output: &Path,
     kind: MistakeKind,
 ) -> Result<usize, Error> {
+    if kind == MistakeKind::TooFarFromPlay {
+        return Err("use training.too_far_from_play_features and training.too_far_from_play_dataset to prepare interval context".into());
+    }
     if kind != MistakeKind::BumpingTeammate {
         return Err("native preparation requires bumping_teammate; join touch annotations to feature tables with training.bang_dataset".into());
     }

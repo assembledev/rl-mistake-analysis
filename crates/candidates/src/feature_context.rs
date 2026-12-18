@@ -212,7 +212,7 @@ pub(crate) fn possession_state(state: &str, team: bool) -> Result<&'static str, 
 }
 
 pub(crate) fn boost_percent(boost: f64) -> f64 {
-    boost * 100.0 / u8::MAX as f64
+    boost * 100.0 / f64::from(subtr_actor::BOOST_MAX_AMOUNT)
 }
 
 impl<'a> Context<'a> {
@@ -268,10 +268,40 @@ impl<'a> Context<'a> {
         let boost = frame
             .and_then(|frame| track.points.iter().rev().find(|point| point.frame <= frame))
             .map(|point| point.value);
-        if boost.is_some_and(|boost| !(0.0..=u8::MAX as f64).contains(&boost)) {
+        if boost
+            .is_some_and(|boost| !(0.0..=f64::from(subtr_actor::BOOST_MAX_AMOUNT)).contains(&boost))
+        {
             return Err("boost level is outside the raw replay scale".into());
         }
         Ok(boost.map(boost_percent))
+    }
+
+    pub(crate) fn boost_used_between(
+        &self,
+        player: &Value,
+        start: usize,
+        end: usize,
+    ) -> Result<Option<f64>, String> {
+        let used = self
+            .analysis
+            .outputs
+            .events
+            .accumulation_tracks
+            .iter()
+            .find(|track| &track.player_id == player && track.quantity == "boost_used")
+            .and_then(|track| {
+                let before = track
+                    .points
+                    .iter()
+                    .rev()
+                    .find(|point| point.frame <= start)?;
+                let after = track.points.iter().rev().find(|point| point.frame <= end)?;
+                Some(after.value - before.value)
+            });
+        if used.is_some_and(|used| used < 0.0) {
+            return Err("cumulative boost-used track decreased during interval".into());
+        }
+        Ok(used)
     }
 
     pub(crate) fn height_band(

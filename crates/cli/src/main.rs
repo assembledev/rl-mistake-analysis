@@ -6,6 +6,7 @@ use rl_mistake_analysis_candidates::bump_features;
 use rl_mistake_analysis_candidates::feature_contract::{self, FeatureSampling, ReplayAnalysis};
 use rl_mistake_analysis_candidates::{
     CandidateBatch, MistakeKind, ReplayFacts, bang_features, overcommitting_features,
+    too_far_from_play_features,
 };
 use rl_mistake_analysis_inference::{Model, manifest::Manifest};
 use std::{env, fs, io, path::Path};
@@ -23,10 +24,13 @@ const HELP: &str = "Usage:
   rl-mistake-analysis bang-feature-contract
   rl-mistake-analysis overcommitting-features SAMPLING.json [--player PLAYER_ID_JSON] [--candidates BATCH.json] < replay.json
   rl-mistake-analysis overcommitting-feature-contract
+  rl-mistake-analysis too-far-from-play-features SAMPLING.json [--player PLAYER_ID_JSON] [--candidates BATCH.json | --annotations ANNOTATIONS.json] < replay.json
+  rl-mistake-analysis too-far-from-play-feature-contract
   rl-mistake-analysis contract KIND
   rl-mistake-analysis contract KIND --schema bumping_teammate.context.v1
   rl-mistake-analysis contract KIND --schema bang_with_time.context.v1
   rl-mistake-analysis contract KIND --schema overcommitting.context.v1
+  rl-mistake-analysis contract KIND --schema too_far_from_play.context.v1
   rl-mistake-analysis validate-annotations ANNOTATIONS.json
   rl-mistake-analysis prepare ANNOTATIONS.json REPLAY_DIRECTORY OUTPUT.parquet KIND
   rl-mistake-analysis validate-manifest DIRECTORY
@@ -39,17 +43,19 @@ Available output types: events, replay_data, stats, stats_timeline, features.
 replay-data exports the full structured subtr-actor replay, including frames and gameplay events.
 events extracts subtr-actor events from a Rocket League replay.
 candidates requires a KIND or --all to select every implemented kind.
-Overcommitting and --all require combined events,replay_data exports.
+Overcommitting, too_far_from_play and --all require combined events,replay_data exports.
 Bump and bang also accept events-only exports.
 bump-features computes subject-specific measurements from combined events,replay_data exports.
 SAMPLING.json must specify method: first_acceleration_peak_then_minimum for bump,
-native_touch_stages for bang, or native_interval_boundaries for overcommitting; no defaults are supplied.
+native_touch_stages for bang, or native_interval_boundaries for interval features; no defaults are supplied.
 Without --player, bump-features emits both participant perspectives for each teammate bump.
 bump-feature-contract lists the ordered feature definitions for those measurements.
 bang-features computes touch-stage context for native bang candidates from combined exports.
 bang-feature-contract lists the ordered bang feature definitions.
 overcommitting-features computes one interval context row per judged player.
+too-far-from-play-features computes native interval context per judged player.
 --candidates supplies exact native interval candidates instead of running selection.
+--annotations selects exact reviewed too_far_from_play incidents for the recording.
 contract emits a kind's feature schema and ordered feature names.
 validate-annotations checks replay references and incident annotations.
 prepare writes native training tables. Use the Python dataset adapters for context features.
@@ -71,14 +77,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "bump-feature-contract"
                     | "bang-feature-contract"
                     | "overcommitting-feature-contract"
+                    | "too-far-from-play-feature-contract"
             ) =>
         {
             let kind = if command == "bump-feature-contract" {
                 MistakeKind::BumpingTeammate
             } else if command == "bang-feature-contract" {
                 MistakeKind::BangWithTime
-            } else {
+            } else if command == "overcommitting-feature-contract" {
                 MistakeKind::Overcommitting
+            } else {
+                MistakeKind::TooFarFromPlay
             };
             let definition = kind.definition();
             serde_json::json!({
@@ -89,12 +98,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         [command, sampling, options @ ..]
             if matches!(
                 command.as_str(),
-                "bump-features" | "bang-features" | "overcommitting-features"
+                "bump-features"
+                    | "bang-features"
+                    | "overcommitting-features"
+                    | "too-far-from-play-features"
             ) =>
         {
             let sampling: FeatureSampling = serde_json::from_slice(&fs::read(sampling)?)?;
             let mut subject = None;
             let mut candidates = None;
+            let mut annotations = None;
             for pair in options.chunks(2) {
                 match pair {
                     [flag, id] if flag == "--player" && subject.is_none() => {
@@ -102,15 +115,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     [flag, path]
                         if flag == "--candidates"
-                            && command == "overcommitting-features"
-                            && candidates.is_none() =>
+                            && matches!(
+                                command.as_str(),
+                                "overcommitting-features" | "too-far-from-play-features"
+                            )
+                            && candidates.is_none()
+                            && annotations.is_none() =>
                     {
                         let [batch]: [CandidateBatch; 1] =
                             serde_json::from_slice(&fs::read(path)?)?;
                         candidates = Some(batch);
                     }
+                    [flag, path]
+                        if flag == "--annotations"
+                            && command == "too-far-from-play-features"
+                            && candidates.is_none()
+                            && annotations.is_none() =>
+                    {
+                        annotations = Some(serde_json::from_slice(&fs::read(path)?)?);
+                    }
                     _ => return Err("invalid or duplicate feature option".into()),
                 }
+            }
+            if annotations.is_some() && subject.is_some() {
+                return Err("select either exact annotations or a player filter".into());
             }
             let analysis: ReplayAnalysis = serde_json::from_reader(io::stdin().lock())?;
             if command == "bump-features" {
@@ -128,11 +156,31 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .candidates
                         .retain(|candidate| candidate.player_id == subject);
                 }
-                serde_json::to_value(overcommitting_features::extract_for_candidates(
-                    &analysis,
-                    sampling,
-                    &candidates,
-                )?)?
+                if command == "overcommitting-features" {
+                    serde_json::to_value(overcommitting_features::extract_for_candidates(
+                        &analysis,
+                        sampling,
+                        &candidates,
+                    )?)?
+                } else {
+                    serde_json::to_value(too_far_from_play_features::extract_for_candidates(
+                        &analysis,
+                        sampling,
+                        &candidates,
+                    )?)?
+                }
+            } else if command == "too-far-from-play-features" {
+                if let Some(annotations) = annotations {
+                    serde_json::to_value(too_far_from_play_features::extract_for_annotations(
+                        &analysis,
+                        sampling,
+                        &annotations,
+                    )?)?
+                } else {
+                    let (_, features) =
+                        too_far_from_play_features::extract(&analysis, sampling, subject.as_ref())?;
+                    serde_json::to_value(features)?
+                }
             } else {
                 let (_, features) =
                     overcommitting_features::extract(&analysis, sampling, subject.as_ref())?;
@@ -152,7 +200,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 _ => return Err("candidates requires KIND or --all".into()),
             };
             let document = serde_json::from_reader(io::stdin().lock())?;
-            let batches = if kinds.contains(&MistakeKind::Overcommitting) {
+            let batches = if kinds.iter().any(|kind| kind.requires_analysis()) {
                 let analysis: ReplayAnalysis = serde_json::from_value(document)?;
                 kinds
                     .into_iter()
@@ -241,6 +289,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 serde_json::from_reader(io::stdin().lock())?;
                             let (candidates, features) =
                                 overcommitting_features::extract(&analysis, sampling, None)?;
+                            model.score_context(candidates, features)?
+                        }
+                        MistakeKind::TooFarFromPlay => {
+                            let analysis: ReplayAnalysis =
+                                serde_json::from_reader(io::stdin().lock())?;
+                            let (candidates, features) =
+                                too_far_from_play_features::extract(&analysis, sampling, None)?;
                             model.score_context(candidates, features)?
                         }
                     }

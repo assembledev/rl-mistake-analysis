@@ -7,12 +7,19 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from training import bang_dataset, bump_dataset, context_dataset, overcommitting_dataset
+from training import (
+    bang_dataset,
+    bump_dataset,
+    context_dataset,
+    overcommitting_dataset,
+    too_far_from_play_dataset,
+)
 
 CONTEXT_READERS = {
     "bumping_teammate": bump_dataset,
     "bang_with_time": bang_dataset,
     "overcommitting": overcommitting_dataset,
+    "too_far_from_play": too_far_from_play_dataset,
 }
 
 

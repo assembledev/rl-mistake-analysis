@@ -159,13 +159,15 @@ def compute(
     }
 
 
-def main(compute, description):
+def main(compute, description, *, annotation_selection=False):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("analyses", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--engine", type=Path, required=True)
     parser.add_argument("--sampling", type=Path, required=True)
     parser.add_argument("--replay-ids", type=Path)
+    if annotation_selection:
+        parser.add_argument("--annotations", type=Path, required=True)
     args = parser.parse_args()
     if args.replay_ids:
         ids = json.loads(args.replay_ids.read_text())
@@ -179,4 +181,7 @@ def main(compute, description):
         paths = [args.analyses / f"{value}.json" for value in ids]
     else:
         paths = sorted(args.analyses.glob("*.json"))
-    print(json.dumps(compute(paths, args.engine, args.sampling, args.output)))
+    options = {"annotations": args.annotations} if annotation_selection else {}
+    print(
+        json.dumps(compute(paths, args.engine, args.sampling, args.output, **options))
+    )

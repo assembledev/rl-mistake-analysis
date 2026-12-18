@@ -1,7 +1,7 @@
 use crate::feature_contract::{self, FeatureDefinition, FeatureSampling, SamplingMethod};
 use crate::input::ReplayFacts;
-use crate::{bang_features, bump_features, overcommitting_features};
-use crate::{native_bump, native_touch, overcommitting};
+use crate::{bang_features, bump_features, overcommitting_features, too_far_from_play_features};
+use crate::{native_bump, native_touch, overcommitting, too_far_from_play};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -13,8 +13,14 @@ pub struct KindDefinition {
     pub context_schema: &'static str,
     pub context_definitions: fn() -> Vec<FeatureDefinition>,
     pub sampling_method: SamplingMethod,
-    candidates: fn(&ReplayFacts) -> Result<Vec<Candidate>, String>,
+    candidates: CandidateSource,
     anchor: fn(&Candidate) -> Result<crate::annotations::IncidentAnchor, String>,
+}
+
+#[derive(Clone, Copy)]
+enum CandidateSource {
+    Events(fn(&ReplayFacts) -> Result<Vec<Candidate>, String>),
+    Analysis(fn(&crate::feature_contract::ReplayAnalysis) -> Result<Vec<Candidate>, String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,13 +28,15 @@ pub enum MistakeKind {
     BumpingTeammate,
     BangWithTime,
     Overcommitting,
+    TooFarFromPlay,
 }
 
 impl MistakeKind {
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 4] = [
         Self::BumpingTeammate,
         Self::BangWithTime,
         Self::Overcommitting,
+        Self::TooFarFromPlay,
     ];
 
     pub fn parse(name: &str) -> Result<Self, String> {
@@ -47,7 +55,7 @@ impl MistakeKind {
                 context_schema: bump_features::SCHEMA,
                 context_definitions: bump_features::definitions,
                 sampling_method: SamplingMethod::FirstAccelerationPeakThenMinimum,
-                candidates: native_bump::candidates,
+                candidates: CandidateSource::Events(native_bump::candidates),
                 anchor: |candidate| {
                     native_bump::validate_evidence(&candidate.evidence)?;
                     native_bump::anchor(candidate)
@@ -60,7 +68,7 @@ impl MistakeKind {
                 context_schema: bang_features::SCHEMA,
                 context_definitions: bang_features::definitions,
                 sampling_method: SamplingMethod::NativeTouchStages,
-                candidates: native_touch::select,
+                candidates: CandidateSource::Events(native_touch::select),
                 anchor: native_touch::anchor,
             },
             Self::Overcommitting => &KindDefinition {
@@ -70,10 +78,18 @@ impl MistakeKind {
                 context_schema: overcommitting_features::SCHEMA,
                 context_definitions: overcommitting_features::definitions,
                 sampling_method: SamplingMethod::NativeIntervalBoundaries,
-                candidates: |_| {
-                    Err("overcommitting requires combined events and replay_data".into())
-                },
+                candidates: CandidateSource::Analysis(overcommitting::candidates),
                 anchor: overcommitting::anchor,
+            },
+            Self::TooFarFromPlay => &KindDefinition {
+                name: "too_far_from_play",
+                schema: too_far_from_play::SCHEMA,
+                feature_names: &[],
+                context_schema: too_far_from_play_features::SCHEMA,
+                context_definitions: too_far_from_play_features::definitions,
+                sampling_method: SamplingMethod::NativeIntervalBoundaries,
+                candidates: CandidateSource::Analysis(too_far_from_play::candidates),
+                anchor: too_far_from_play::anchor,
             },
         }
     }
@@ -112,21 +128,28 @@ impl MistakeKind {
         Ok(())
     }
 
+    pub fn requires_analysis(self) -> bool {
+        matches!(self.definition().candidates, CandidateSource::Analysis(_))
+    }
+
     pub fn candidates(self, replay: &ReplayFacts) -> Result<CandidateBatch, String> {
         replay.validate()?;
-        let definition = self.definition();
-        let candidates = (definition.candidates)(replay)?;
-        self.batch(replay, candidates)
+        let CandidateSource::Events(select) = self.definition().candidates else {
+            return Err(format!(
+                "{} requires combined events and replay_data",
+                self.name()
+            ));
+        };
+        self.batch(replay, select(replay)?)
     }
 
     pub fn candidates_from_analysis(
         self,
         analysis: &crate::feature_contract::ReplayAnalysis,
     ) -> Result<CandidateBatch, String> {
-        if self == Self::Overcommitting {
-            self.batch(&analysis.facts(), overcommitting::candidates(analysis)?)
-        } else {
-            self.candidates(&analysis.facts())
+        match self.definition().candidates {
+            CandidateSource::Events(_) => self.candidates(&analysis.facts()),
+            CandidateSource::Analysis(select) => self.batch(&analysis.facts(), select(analysis)?),
         }
     }
 
@@ -239,7 +262,11 @@ impl CandidateBatch {
             if ids.is_empty()
                 || ids.iter().any(|id| id.trim().is_empty())
                 || ids.windows(2).any(|pair| pair[0] == pair[1])
-                || (self.kind != "overcommitting" && !identities.insert((ids, subject)))
+                || (!matches!(
+                    anchor,
+                    crate::annotations::IncidentAnchor::Overcommitting { .. }
+                        | crate::annotations::IncidentAnchor::TooFarFromPlay { .. }
+                ) && !identities.insert((ids, subject)))
             {
                 return Err("candidate event identities must be nonempty and unique".into());
             }

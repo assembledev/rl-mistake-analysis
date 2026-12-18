@@ -21,6 +21,10 @@ pub enum IncidentAnchor {
         frame: u64,
         end_frame: u64,
     },
+    TooFarFromPlay {
+        frame: u64,
+        end_frame: u64,
+    },
 }
 
 impl IncidentAnchor {
@@ -29,6 +33,7 @@ impl IncidentAnchor {
             Self::BumpingTeammate { .. } => MistakeKind::BumpingTeammate,
             Self::BangWithTime { .. } => MistakeKind::BangWithTime,
             Self::Overcommitting { .. } => MistakeKind::Overcommitting,
+            Self::TooFarFromPlay { .. } => MistakeKind::TooFarFromPlay,
         }
     }
 
@@ -97,7 +102,8 @@ impl Annotation {
         let candidate = match &self.incident {
             IncidentAnchor::BumpingTeammate { frame, .. }
             | IncidentAnchor::BangWithTime { frame, .. }
-            | IncidentAnchor::Overcommitting { frame, .. } => Candidate {
+            | IncidentAnchor::Overcommitting { frame, .. }
+            | IncidentAnchor::TooFarFromPlay { frame, .. } => Candidate {
                 kind: self.incident.kind().name().into(),
                 frame: *frame,
                 raw_time: self.raw_time,

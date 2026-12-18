@@ -12,6 +12,13 @@ pub(crate) fn team_basis(team_zero: bool) -> Vector {
     }
 }
 
+pub(crate) fn velocity_toward(body: &Body, target: &Body) -> Option<f64> {
+    Some(
+        body.linear_velocity?
+            .dot(target.location.subtract(body.location).unit()?),
+    )
+}
+
 pub(crate) struct OpponentSample<'a> {
     pub(crate) player_id: &'a Value,
     player_key: String,

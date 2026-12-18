@@ -46,8 +46,9 @@ pub trait ContextFeatures {
 
 pub fn context_key(candidate: &Candidate) -> Result<String, String> {
     match candidate.anchor()? {
-        crate::annotations::IncidentAnchor::Overcommitting { frame, end_frame } => {
-            Ok(format!("overcommitting:{frame}:{end_frame}"))
+        crate::annotations::IncidentAnchor::Overcommitting { frame, end_frame }
+        | crate::annotations::IncidentAnchor::TooFarFromPlay { frame, end_frame } => {
+            Ok(format!("{}:{frame}:{end_frame}", candidate.kind))
         }
         _ => match candidate.source_event_ids.as_slice() {
             [event] => Ok(event.clone()),

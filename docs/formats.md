@@ -66,7 +66,7 @@ A **candidate** is an event to review for one player. A **batch** contains the c
 
 Each candidate contains the mistake `kind`, frame number and time (`frame`, `raw_time`), player being evaluated (`player_id`), measurements (`features`), native incident evidence (`evidence`), and original event IDs (`source_event_ids`). Measurements follow the order in `feature_names`.
 
-Interval candidates use `frame` and `raw_time` for the opening, with their closing frame and time in `evidence`. [Overcommitting](mistakes/overcommitting.md) includes the opening and approach-finish frames in its incident key and records the passage frame as failure evidence.
+Interval candidates use `frame` and `raw_time` for the opening, with their closing frame and time in `evidence`. [Overcommitting](mistakes/overcommitting.md) includes the opening and approach-finish frames in its incident key and records the passage frame as failure evidence. [Too far from the play](mistakes/too_far_from_play.md) uses the first and last qualifying positioning frames and the judged player.
 
 ## Context measurements
 
@@ -74,7 +74,7 @@ Context extractors produce one row per selected incident and subject. A batch ca
 
 Each feature definition declares a `name`, `data_type` (`boolean`, `f32`, or `u32`), `nullable`, and `source`. Rows contain the incident key, judged player, source event IDs, timestamp, actual sample references, and a feature-name-to-value map. JSON `null` represents an unavailable observation.
 
-Overcommitting rows retain `frame`, `end_frame`, `passage_frame`, and the complete `source_event_ids` list. Context scoring joins intervals by opening frame, approach-finish frame, and judged player within the recording; different intervals may share contributing native events. Supplied candidate batches select exact reviewed boundaries without rerunning candidate selection.
+Overcommitting rows retain `frame`, `end_frame`, `passage_frame`, and the complete `source_event_ids` list. Context scoring joins overcommitting intervals by opening frame, approach-finish frame, and judged player within the recording. Interval candidates may share contributing native events because their identity includes the interval boundaries and judged player. Supplied candidate batches select exact reviewed boundaries without rerunning candidate selection.
 
 The kind's base context schema defines the measurements and units. Models select unique known names in their declared order. A named selection uses `BASE_SCHEMA.NAME.v1`, where `NAME` contains letters, digits, or underscores. Changes to measurement meaning or units use a new base schema version.
 

@@ -636,30 +636,10 @@ impl<'a> Extractor<'a> {
                     .map(Vector::length)
             }),
         )?;
-        let used = c
-            .analysis
-            .outputs
-            .events
-            .accumulation_tracks
-            .iter()
-            .find(|track| track.player_id == e.player && track.quantity == "boost_used");
-        let boost_used = used.and_then(|track| {
-            let before = track
-                .points
-                .iter()
-                .rev()
-                .find(|point| point.frame <= e.start_frame)?;
-            let after = track
-                .points
-                .iter()
-                .rev()
-                .find(|point| point.frame <= e.end_frame)?;
-            Some(after.value - before.value)
-        });
-        if boost_used.is_some_and(|used| used < 0.0) {
-            return Err("cumulative boost-used track decreased during approach".into());
-        }
-        values.float("subject_boost_used", boost_used)?;
+        values.float(
+            "subject_boost_used",
+            c.boost_used_between(&e.player, e.start_frame, e.end_frame)?,
+        )?;
         for (name, flag) in [("subject_jump_active_s", 1), ("subject_dodge_active_s", 2)] {
             let duration = (e.start_frame..e.end_frame).try_fold(0.0, |total, frame| {
                 let active = match &player.frames[frame] {
@@ -838,10 +818,9 @@ impl<'a> Extractor<'a> {
         )?;
         values.float(
             "closest_opponent_closing_speed",
-            opponent
-                .as_ref()
-                .zip(ball)
-                .and_then(|(sample, ball)| closing_speed(sample.body, ball)),
+            opponent.as_ref().zip(ball).and_then(|(sample, ball)| {
+                feature_measurements::velocity_toward(sample.body, ball)
+            }),
         )?;
         values.float(
             "closest_opponent_boost_before_pct",
@@ -920,7 +899,9 @@ impl<'a> Extractor<'a> {
             nearest
                 .as_ref()
                 .zip(ball)
-                .and_then(|((_, _, car, _), ball)| closing_speed(car, ball)),
+                .and_then(|((_, _, car, _), ball)| {
+                    feature_measurements::velocity_toward(car, ball)
+                }),
         )?;
         values.float(
             "closest_teammate_boost_before_pct",
@@ -1333,13 +1314,6 @@ fn maximum(start: usize, end: usize, mut value: impl FnMut(usize) -> Option<f64>
         maximum = maximum.max(value(frame)?);
     }
     Some(maximum)
-}
-
-fn closing_speed(car: &Body, ball: &Body) -> Option<f64> {
-    Some(
-        car.linear_velocity?
-            .dot(ball.location.subtract(car.location).unit()?),
-    )
 }
 
 fn touch_id(event: &Event) -> Result<u64, String> {
