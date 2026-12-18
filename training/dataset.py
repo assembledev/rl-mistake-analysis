@@ -12,6 +12,7 @@ from training import (
     bump_dataset,
     context_dataset,
     overcommitting_dataset,
+    paired_teammate_dataset,
     too_far_from_play_dataset,
 )
 
@@ -29,9 +30,14 @@ def load(path):
         if b"rl_mistake_analysis" in metadata:
             raise ValueError("A table must declare exactly one feature contract")
         kind = json.loads(metadata[context_dataset.METADATA_KEY])["kind"]
-        if kind not in CONTEXT_READERS:
+        if kind in paired_teammate_dataset.CONTEXT_SCHEMAS:
+            table, contract = paired_teammate_dataset.load(
+                path, labeled=True, kind=kind
+            )
+        elif kind in CONTEXT_READERS:
+            table, contract = CONTEXT_READERS[kind].load(path, labeled=True)
+        else:
             raise ValueError(f"Unsupported context kind: {kind}")
-        table, contract = CONTEXT_READERS[kind].load(path, labeled=True)
         contract = {
             **contract,
             "feature_names": [d["name"] for d in contract["feature_definitions"]],
@@ -110,6 +116,11 @@ def load(path):
 
 def arrays(table, contract):
     if any(
+        paired_teammate_dataset.supports_schema(contract["input_schema"], kind)
+        for kind in paired_teammate_dataset.CONTEXT_SCHEMAS
+    ):
+        return paired_teammate_dataset.arrays(table, contract)
+    if any(
         reader.supports_schema(contract["input_schema"])
         for reader in CONTEXT_READERS.values()
     ):
@@ -131,11 +142,16 @@ def arrays(table, contract):
 
 def select_features(contract, names, input_schema):
     """Select ordered context inputs without changing their definitions or sampling."""
-    if not any(
+    supported = any(
         reader.supports_schema(contract["input_schema"])
         and reader.supports_schema(input_schema)
         for reader in CONTEXT_READERS.values()
-    ):
+    ) or any(
+        paired_teammate_dataset.supports_schema(contract["input_schema"], kind)
+        and paired_teammate_dataset.supports_schema(input_schema, kind)
+        for kind in paired_teammate_dataset.CONTEXT_SCHEMAS
+    )
+    if not supported:
         raise ValueError("Feature selection requires supported context schemas")
     available = {
         feature["name"]: feature for feature in contract["feature_definitions"]

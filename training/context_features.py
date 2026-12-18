@@ -21,6 +21,7 @@ def compute(
     expected_sampling,
     participant_fields,
     integer_fields=(),
+    float_fields=(),
     source_id_field="source_event_id",
     multiple_source_ids=False,
     incident_fields=("source_event_id",),
@@ -79,7 +80,18 @@ def compute(
         replays.append(reference)
         for row in batch["rows"]:
             player_id = json.dumps(row["player_id"], sort_keys=True)
-            identity = (checksum, *(row[field] for field in incident_fields), player_id)
+            participants = {
+                field: json.dumps(row[field], sort_keys=True)
+                for field in participant_fields
+            }
+            identity = (
+                checksum,
+                *(
+                    participants[field] if field in participants else row[field]
+                    for field in incident_fields
+                ),
+                player_id,
+            )
             if identity in identities:
                 raise ValueError(f"Duplicate feature row identity: {path}")
             identities.add(identity)
@@ -95,11 +107,9 @@ def compute(
                     "frame": row["frame"],
                     "raw_time": row["raw_time"],
                     "player_id": player_id,
-                    **{
-                        field: json.dumps(row[field], sort_keys=True)
-                        for field in participant_fields
-                    },
+                    **participants,
                     **{field: row[field] for field in integer_fields},
+                    **{field: row[field] for field in float_fields},
                     "samples": json.dumps(row["samples"], sort_keys=True),
                     **row["features"],
                 }
@@ -120,6 +130,7 @@ def compute(
     fields.extend(
         pa.field(name, pa.uint64(), nullable=False) for name in integer_fields
     )
+    fields.extend(pa.field(name, pa.float64(), nullable=False) for name in float_fields)
     fields.extend(
         pa.field(name, pa.string(), nullable=False)
         for name in ("player_id", *participant_fields, "samples")

@@ -25,6 +25,12 @@ pub enum IncidentAnchor {
         frame: u64,
         end_frame: u64,
     },
+    DoubleCommitting {
+        start_frame: u64,
+        frame: u64,
+        end_frame: u64,
+        teammate_id: Value,
+    },
 }
 
 impl IncidentAnchor {
@@ -34,6 +40,7 @@ impl IncidentAnchor {
             Self::BangWithTime { .. } => MistakeKind::BangWithTime,
             Self::Overcommitting { .. } => MistakeKind::Overcommitting,
             Self::TooFarFromPlay { .. } => MistakeKind::TooFarFromPlay,
+            Self::DoubleCommitting { .. } => MistakeKind::DoubleCommitting,
         }
     }
 
@@ -103,7 +110,8 @@ impl Annotation {
             IncidentAnchor::BumpingTeammate { frame, .. }
             | IncidentAnchor::BangWithTime { frame, .. }
             | IncidentAnchor::Overcommitting { frame, .. }
-            | IncidentAnchor::TooFarFromPlay { frame, .. } => Candidate {
+            | IncidentAnchor::TooFarFromPlay { frame, .. }
+            | IncidentAnchor::DoubleCommitting { frame, .. } => Candidate {
                 kind: self.incident.kind().name().into(),
                 frame: *frame,
                 raw_time: self.raw_time,

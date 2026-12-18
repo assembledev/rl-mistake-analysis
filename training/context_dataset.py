@@ -74,7 +74,15 @@ def load(
         or any(not isinstance(name, str) or not name.strip() for name in names)
         or len(set(names)) != len(names)
         or set(names)
-        & {*required, "label", "annotation_engine_revision", "reject_reason"}
+        & {
+            *required,
+            "label",
+            "annotation_engine_revision",
+            "reject_reason",
+            "annotation_evidence",
+            "annotation_source_event_ids",
+            "split_group",
+        }
         or len(set(table.column_names)) != table.num_columns
         or any(name not in table.column_names for name in [*required, *names])
     ):
@@ -153,6 +161,8 @@ def prepare(
     require_source_ids=False,
     validation_fields=(),
     validate_review=None,
+    preserve_annotation=False,
+    split_groups=None,
 ):
     """Select reviewed subjects by exact replay, incident, player and timestamp."""
     output = Path(output)
@@ -160,6 +170,19 @@ def prepare(
         raise ValueError("The labeled table must use a .parquet extension")
     if output.resolve() in (Path(features).resolve(), Path(annotations).resolve()):
         raise ValueError("The labeled table must not replace its inputs")
+    if split_groups is not None and (
+        not isinstance(split_groups, dict)
+        or any(
+            not isinstance(checksum, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", checksum)
+            or not isinstance(group, str)
+            or not group.strip()
+            for checksum, group in split_groups.items()
+        )
+    ):
+        raise ValueError(
+            "Split groups require replay checksums and nonempty string IDs"
+        )
     table, _ = load(features)
     document = json.loads(Path(annotations).read_text())
     if document["schema_version"] != 1 or not document["annotations"]:
@@ -175,6 +198,7 @@ def prepare(
             row[name] = json.loads(row[name])
         lookup[identity(row)] = index, row
     indices, labels, revisions, reasons = [], [], [], []
+    evidence, annotated_sources, groups = [], [], []
     seen = set()
     for review in document["annotations"]:
         if review["kind"] != kind:
@@ -215,12 +239,37 @@ def prepare(
         labels.append(review["label"])
         revisions.append(review["engine_revision"])
         reasons.append(review.get("reject_reason"))
+        if preserve_annotation:
+            if not isinstance(review.get("evidence"), dict):
+                raise ValueError("The annotation must supply its reviewed evidence")
+            evidence.append(
+                json.dumps(review["evidence"], sort_keys=True, allow_nan=False)
+            )
+            annotated_sources.append(
+                json.dumps(review["source_event_ids"], allow_nan=False)
+                if "source_event_ids" in review
+                else None
+            )
+        if split_groups is not None:
+            if row["replay_sha256"] not in split_groups:
+                raise ValueError(f"Missing split group for {row['replay_sha256']}")
+            groups.append(split_groups[row["replay_sha256"]])
     prepared = table.take(indices)
-    for name, values, data_type in (
+    review_columns = [
         ("label", labels, pa.uint8()),
         ("annotation_engine_revision", revisions, pa.string()),
         ("reject_reason", reasons, pa.string()),
-    ):
+    ]
+    if preserve_annotation:
+        review_columns.extend(
+            [
+                ("annotation_evidence", evidence, pa.string()),
+                ("annotation_source_event_ids", annotated_sources, pa.string()),
+            ]
+        )
+    if split_groups is not None:
+        review_columns.append(("split_group", groups, pa.string()))
+    for name, values, data_type in review_columns:
         if name in prepared.column_names:
             raise ValueError(
                 f"Extracted table already contains a review column: {name}"

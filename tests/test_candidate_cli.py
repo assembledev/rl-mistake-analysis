@@ -67,13 +67,14 @@ def test_all_candidates_requires_native_frames_and_matches_each_kind(
         "bang_with_time",
         "overcommitting",
         "too_far_from_play",
+        "double_committing",
     ]
     for batch in batches:
         selected = run(engine, "candidates", batch["kind"], document=document)
         assert selected.returncode == 0, selected.stderr
         assert json.loads(selected.stdout) == [batch]
     del document["outputs"]["replay_data"]
-    for kind in ("overcommitting", "too_far_from_play", "--all"):
+    for kind in ("overcommitting", "too_far_from_play", "double_committing", "--all"):
         result = run(engine, "candidates", kind, document=document)
         assert result.returncode == 1
         assert not result.stdout

@@ -35,6 +35,7 @@ pub(crate) struct Roster {
 #[derive(Debug, Deserialize)]
 pub(crate) struct RosterPlayer {
     pub remote_id: Value,
+    pub car_hitbox_family: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
