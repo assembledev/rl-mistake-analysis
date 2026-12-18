@@ -58,7 +58,7 @@ overcommitting-features computes one interval context row per judged player.
 too-far-from-play-features computes native interval context per judged player.
 --candidates supplies exact native interval candidates instead of running selection.
 --annotations selects exact reviewed too_far_from_play incidents for the recording.
-teammate-features computes native paired context for double_committing.
+teammate-features computes native paired context for double_committing and stacked_too_close.
 --intervals accepts a recording checksum and exact reviewed participant intervals.
 contract emits a kind's feature schema and ordered feature names.
 validate-annotations checks replay references and incident annotations.
@@ -329,12 +329,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 too_far_from_play_features::extract(&analysis, sampling, None)?;
                             model.score_context(candidates, features)?
                         }
-                        MistakeKind::DoubleCommitting => {
+                        MistakeKind::DoubleCommitting | MistakeKind::StackedTooClose => {
                             let analysis: ReplayAnalysis =
                                 serde_json::from_reader(io::stdin().lock())?;
                             let candidates = kind.candidates_from_analysis(&analysis)?;
                             let features = teammate_features::extract_for_candidates(
-                                teammate_features::PairedFeatureKind::DoubleCommitting,
+                                teammate_features::PairedFeatureKind::parse(kind.name())?,
                                 &analysis,
                                 sampling,
                                 &candidates,

@@ -2,8 +2,8 @@ use crate::feature_contract::{self, FeatureDefinition, FeatureSampling, Sampling
 use crate::input::ReplayFacts;
 use crate::{bang_features, bump_features, overcommitting_features, too_far_from_play_features};
 use crate::{
-    double_committing, native_bump, native_touch, overcommitting, teammate_features,
-    too_far_from_play,
+    double_committing, native_bump, native_touch, overcommitting, stacked_too_close,
+    teammate_features, too_far_from_play,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,15 +33,17 @@ pub enum MistakeKind {
     Overcommitting,
     TooFarFromPlay,
     DoubleCommitting,
+    StackedTooClose,
 }
 
 impl MistakeKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::BumpingTeammate,
         Self::BangWithTime,
         Self::Overcommitting,
         Self::TooFarFromPlay,
         Self::DoubleCommitting,
+        Self::StackedTooClose,
     ];
 
     pub fn parse(name: &str) -> Result<Self, String> {
@@ -109,6 +111,20 @@ impl MistakeKind {
                 sampling_method: SamplingMethod::NativeIntervalBoundaries,
                 candidates: CandidateSource::Analysis(double_committing::candidates),
                 anchor: double_committing::anchor,
+            },
+            Self::StackedTooClose => &KindDefinition {
+                name: "stacked_too_close",
+                schema: stacked_too_close::SCHEMA,
+                feature_names: &[],
+                context_schema: "stacked_too_close.context.v1",
+                context_definitions: || {
+                    teammate_features::definitions(
+                        teammate_features::PairedFeatureKind::StackedTooClose,
+                    )
+                },
+                sampling_method: SamplingMethod::NativeIntervalBoundaries,
+                candidates: CandidateSource::Analysis(stacked_too_close::candidates),
+                anchor: stacked_too_close::anchor,
             },
         }
     }
@@ -286,6 +302,7 @@ impl CandidateBatch {
                     crate::annotations::IncidentAnchor::Overcommitting { .. }
                         | crate::annotations::IncidentAnchor::TooFarFromPlay { .. }
                         | crate::annotations::IncidentAnchor::DoubleCommitting { .. }
+                        | crate::annotations::IncidentAnchor::StackedTooClose { .. }
                 ) && !identities.insert((ids, subject)))
             {
                 return Err("candidate event identities must be nonempty and unique".into());

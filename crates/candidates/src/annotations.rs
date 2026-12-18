@@ -31,6 +31,12 @@ pub enum IncidentAnchor {
         end_frame: u64,
         teammate_id: Value,
     },
+    StackedTooClose {
+        start_frame: u64,
+        frame: u64,
+        end_frame: u64,
+        teammate_id: Value,
+    },
 }
 
 impl IncidentAnchor {
@@ -41,6 +47,7 @@ impl IncidentAnchor {
             Self::Overcommitting { .. } => MistakeKind::Overcommitting,
             Self::TooFarFromPlay { .. } => MistakeKind::TooFarFromPlay,
             Self::DoubleCommitting { .. } => MistakeKind::DoubleCommitting,
+            Self::StackedTooClose { .. } => MistakeKind::StackedTooClose,
         }
     }
 
@@ -111,7 +118,8 @@ impl Annotation {
             | IncidentAnchor::BangWithTime { frame, .. }
             | IncidentAnchor::Overcommitting { frame, .. }
             | IncidentAnchor::TooFarFromPlay { frame, .. }
-            | IncidentAnchor::DoubleCommitting { frame, .. } => Candidate {
+            | IncidentAnchor::DoubleCommitting { frame, .. }
+            | IncidentAnchor::StackedTooClose { frame, .. } => Candidate {
                 kind: self.incident.kind().name().into(),
                 frame: *frame,
                 raw_time: self.raw_time,

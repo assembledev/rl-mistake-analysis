@@ -30,6 +30,7 @@ pub(crate) fn approach(body: &Body, target: &Body) -> Option<bool> {
 pub(crate) struct ContactBounds {
     pub radius: f64,
     pub floor_envelope: f64,
+    pub car_radius: f64,
 }
 
 pub(crate) fn car_hitbox(family: Option<&str>) -> Result<Option<CarHitbox>, String> {
@@ -60,6 +61,7 @@ pub(crate) fn contact_bounds_for(hitbox: CarHitbox) -> ContactBounds {
     ContactBounds {
         radius: car_radius + f64::from(BALL_COLLISION_RADIUS),
         floor_envelope: car_radius + f64::from(hitbox.offset).hypot(f64::from(hitbox.elevation)),
+        car_radius,
     }
 }
 

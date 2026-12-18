@@ -68,7 +68,7 @@ Each candidate contains the mistake `kind`, frame number and time (`frame`, `raw
 
 Overcommitting and Too far from the play candidates use `frame` and `raw_time` for the opening, with their closing frame and time in `evidence`. [Overcommitting](mistakes/overcommitting.md) includes the opening and approach-finish frames in its incident key and records the passage frame as failure evidence. [Too far from the play](mistakes/too_far_from_play.md) uses the first and last qualifying positioning frames and the judged player.
 
-[Double committing](mistakes/double_committing.md) uses `frame` and `raw_time` for the marker within an interval. `evidence` carries `start_frame`, `start_time`, `end_frame`, `end_time`, `player`, and `teammate`. Each participant has an independent incident key and label.
+[Double committing](mistakes/double_committing.md) and [stacking too close to a teammate](mistakes/stacked_too_close.md) use `frame` and `raw_time` for the marker within an interval. `evidence` carries `start_frame`, `start_time`, `end_frame`, `end_time`, `player`, and `teammate`. Each participant has an independent incident key and label.
 
 ## Context measurements
 

@@ -17,6 +17,7 @@ A **candidate** is an incident worth reviewing. **Features** are measurements de
 | `overcommitting` | [Overcommitting](docs/mistakes/overcommitting.md) |
 | `too_far_from_play` | [Too far from the play](docs/mistakes/too_far_from_play.md) |
 | `double_committing` | [Double committing](docs/mistakes/double_committing.md) |
+| `stacked_too_close` | [Stacking too close to a teammate](docs/mistakes/stacked_too_close.md) |
 
 Each guide defines candidate selection, incident keys, measurement frames, calculations, and extraction commands.
 
