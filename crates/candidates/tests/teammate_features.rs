@@ -136,6 +136,90 @@ fn stacking_features_measure_view_direction_travel_and_earlier_route() {
 }
 
 #[test]
+fn stacking_coverage_measures_routes_pressure_and_role_changes() {
+    let result = extract(PairedFeatureKind::StackedTooClose, fixture(), &request()).unwrap();
+    let a = &result["rows"][0]["features"];
+    let b = &result["rows"][1]["features"];
+    for (name, expected) in [
+        ("before_pair_route_alignment", 1.0),
+        ("after_pair_route_alignment", -1.0),
+        ("interval_pair_route_distance_mean", 150.0),
+        ("after_pair_route_distance_mean", 81.25),
+        ("interval_pair_distance_change_rate", -150.0),
+        ("before_ball_pressure_margin_mean", 150.0),
+        ("interval_ball_pressure_margin_mean", 250.0),
+        ("ball_pressure_margin_change", 125.0),
+        ("before_ball_goal_distance_change", 0.0),
+        ("after_distinct_ball_goal_roles_fraction", 1.0),
+        ("after_ball_role_exchange_fraction", 0.75),
+    ] {
+        assert_eq!(a[name], expected, "{name}");
+        assert_eq!(a[name], b[name], "{name}");
+    }
+    let expected_lateral_gap = 250.0 * 5120.0 / 1000.0_f64.hypot(5120.0);
+    assert!(
+        (a["interval_pair_ball_goal_axis_lateral_gap_mean"]
+            .as_f64()
+            .unwrap()
+            - expected_lateral_gap)
+            .abs()
+            < 0.001
+    );
+    assert_eq!(
+        a["interval_pair_ball_goal_axis_lateral_gap_mean"],
+        b["interval_pair_ball_goal_axis_lateral_gap_mean"]
+    );
+    assert_eq!(a["subject_prior_route_distance_ratio"], 1.0);
+    assert_eq!(a["subject_prior_route_lag_s"], 0.0);
+    assert_eq!(a["teammate_prior_route_distance_ratio"], 0.5);
+    assert_eq!(a["teammate_prior_route_lag_s"], 2.0);
+    assert_eq!(
+        a["teammate_prior_route_distance_ratio"],
+        b["subject_prior_route_distance_ratio"]
+    );
+    assert_eq!(
+        a["teammate_prior_route_lag_s"],
+        b["subject_prior_route_lag_s"]
+    );
+    let double = extract(PairedFeatureKind::DoubleCommitting, fixture(), &request()).unwrap();
+    assert!(
+        double["rows"][0]["features"]
+            .get("before_pair_route_alignment")
+            .is_none()
+    );
+}
+
+#[test]
+fn stacking_coverage_stops_at_play_boundaries_and_requires_observed_tracks() {
+    let mut at_end = request();
+    for interval in &mut at_end.intervals {
+        interval.end_frame = 5;
+        interval.end_time = 5.0;
+    }
+    let result = extract(PairedFeatureKind::StackedTooClose, fixture(), &at_end).unwrap();
+    let a = &result["rows"][0]["features"];
+    for name in [
+        "after_pair_route_alignment",
+        "after_pair_route_distance_mean",
+        "ball_pressure_margin_change",
+        "after_distinct_ball_goal_roles_fraction",
+        "after_ball_role_exchange_fraction",
+    ] {
+        assert_eq!(a[name], Value::Null, "{name}");
+    }
+    assert_eq!(a["before_pair_route_alignment"], 1.0);
+
+    let mut missing = fixture();
+    missing["outputs"]["replay_data"]["frame_data"]["players"][1][1]["frames"][4] = json!("Empty");
+    let result = extract(PairedFeatureKind::StackedTooClose, missing, &request()).unwrap();
+    let a = &result["rows"][0]["features"];
+    assert_eq!(a["after_pair_route_alignment"], Value::Null);
+    assert_eq!(a["after_pair_route_distance_mean"], Value::Null);
+    assert_eq!(a["ball_pressure_margin_change"], Value::Null);
+    assert_eq!(a["interval_pair_route_distance_mean"], 150.0);
+}
+
+#[test]
 fn shared_challenge_features_measure_approach_order_and_withdrawal() {
     let result = extract(PairedFeatureKind::DoubleCommitting, fixture(), &request()).unwrap();
     let a = &result["rows"][0]["features"];

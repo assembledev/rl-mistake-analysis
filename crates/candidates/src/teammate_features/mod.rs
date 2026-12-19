@@ -3,6 +3,7 @@
 use crate::paired_geometry as geometry;
 mod schema;
 mod stacking;
+mod stacking_coverage;
 mod temporal;
 
 pub use crate::feature_contract::{FeatureSampling, ReplayAnalysis, SamplingMethod};
@@ -679,6 +680,7 @@ fn extract_row(
     temporal::measure(kind, &mut values, measurements, interval, play)?;
     if kind == PairedFeatureKind::StackedTooClose {
         stacking::interval(&mut values, measurements, interval, play)?;
+        stacking_coverage::measure(&mut values, measurements, interval, play)?;
     }
     values.validate(definitions)?;
     let source_event_ids: Vec<_> = pair

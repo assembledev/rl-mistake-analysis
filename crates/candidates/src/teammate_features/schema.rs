@@ -490,6 +490,84 @@ pub fn definitions(kind: PairedFeatureKind) -> Vec<FeatureDefinition> {
                 );
             }
         }
+        for (name, description) in [
+            (
+                "before_pair_route_alignment",
+                "Cosine between the cars' net horizontal displacements in the preceding window",
+            ),
+            (
+                "after_pair_route_alignment",
+                "Cosine between the cars' net horizontal displacements in the following window",
+            ),
+            (
+                "interval_pair_route_distance_mean",
+                "Mean of both time-weighted horizontal distances to the closest observed position on the other car's interval route (uu)",
+            ),
+            (
+                "after_pair_route_distance_mean",
+                "Mean of both time-weighted horizontal distances to the closest observed position on the other car's following route (uu)",
+            ),
+            (
+                "interval_pair_ball_goal_axis_lateral_gap_mean",
+                "Time-weighted mean absolute horizontal separation perpendicular to the line from own goal-line midpoint to the ball (uu)",
+            ),
+            (
+                "interval_pair_distance_change_rate",
+                "Horizontal pair separation change from interval start to end divided by interval duration (uu/s, signed)",
+            ),
+            (
+                "before_ball_pressure_margin_mean",
+                "Time-weighted mean closest opponent ball distance minus closest teammate ball distance in the preceding window (uu, signed)",
+            ),
+            (
+                "interval_ball_pressure_margin_mean",
+                "Time-weighted mean closest opponent ball distance minus closest teammate ball distance during the interval (uu, signed)",
+            ),
+            (
+                "ball_pressure_margin_change",
+                "Following-window mean ball pressure margin minus preceding-window mean margin (uu, signed)",
+            ),
+            (
+                "before_ball_goal_distance_change",
+                "Change in ball distance to the own goal-line midpoint at floor height during the preceding window (uu, signed)",
+            ),
+            (
+                "after_distinct_ball_goal_roles_fraction",
+                "Time-weighted fraction of the following window in which different paired cars are closer to the ball and own goal-line midpoint",
+            ),
+            (
+                "after_ball_role_exchange_fraction",
+                "Time-weighted fraction of the following window in which the other paired car is closer to the ball than the car closest at the marker",
+            ),
+        ] {
+            add(
+                name.into(),
+                DataType::F32,
+                true,
+                format!("Native coverage windows within the same live play; {description}"),
+            );
+        }
+        for role in ROLES {
+            for (name, description) in [
+                (
+                    "prior_route_distance_ratio",
+                    "Time-weighted mean horizontal distance from the car to the paired teammate's closest current or earlier route position, divided by mean simultaneous horizontal separation",
+                ),
+                (
+                    "prior_route_lag_s",
+                    "Time-weighted mean elapsed time to the paired teammate's closest current or earlier route position (s)",
+                ),
+            ] {
+                add(
+                    format!("{role}_{name}"),
+                    DataType::F32,
+                    true,
+                    format!(
+                        "Native interval frames and preceding coverage window within the same live play; {description}"
+                    ),
+                );
+            }
+        }
     }
     if !stacking {
         add("subject_withdrew_first".into(), DataType::Boolean, true, "Native approach end observations within the same live play; true when subject ends the shared approach before teammate, false for the converse, null if neither withdraws earlier or a boundary is unavailable".into());

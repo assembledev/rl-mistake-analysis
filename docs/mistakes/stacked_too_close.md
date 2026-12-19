@@ -35,6 +35,8 @@ The candidate schema is `stacked_too_close.candidates.v1`; `feature_names` and `
 
 `stacked_too_close.context.v1` produces one row per reviewed or selected interval and judged player. Native start, marker and end frames supply fixed-frame measurements. Interval statistics use elapsed native time and include the available boundary frames. Unavailable measurements are null.
 
+Coverage measurements also use adjacent windows before interval start and after interval end. Each window extends by the measured interval duration and is limited to the same live play. Route measurements use observed car positions. The ball pressure margin compares the nearest active car on each team, so a positive value indicates that a teammate is closer to the ball. Role exchange measurements compare the two players' distances to the ball and own goal-line midpoint. A window with no elapsed time or missing required native observations produces null measurements.
+
 ```sh
 target/debug/rl-mistake-analysis teammate-feature-contract stacked_too_close
 target/debug/rl-mistake-analysis teammate-features stacked_too_close examples/overcommitting_sampling.json < analysis.json > features.json
@@ -208,3 +210,19 @@ Pass `--candidates candidates.json` to select exact candidate identities, or `--
 | `teammate_pair_approach_displacement` | nullable f32 | Native observations within the same live play; Displacement from preceding pair approach onset to interval start projected toward the paired teammate at interval start (uu, signed). |
 | `teammate_earlier_partner_path_distance` | nullable f32 | Native observations within the same live play; Minimum horizontal distance from the car at the marker to the paired teammate's earlier observed route, starting at the preceding uninterrupted convergence (uu). |
 | `teammate_earlier_partner_path_lag_s` | nullable f32 | Native observations within the same live play; Time from the closest earlier position on the paired teammate's observed route to the marker (s). |
+| `before_pair_route_alignment` | nullable f32 | Native coverage windows within the same live play; Cosine between the cars' net horizontal displacements in the preceding window. |
+| `after_pair_route_alignment` | nullable f32 | Native coverage windows within the same live play; Cosine between the cars' net horizontal displacements in the following window. |
+| `interval_pair_route_distance_mean` | nullable f32 | Native coverage windows within the same live play; Mean of both time-weighted horizontal distances to the closest observed position on the other car's interval route (uu). |
+| `after_pair_route_distance_mean` | nullable f32 | Native coverage windows within the same live play; Mean of both time-weighted horizontal distances to the closest observed position on the other car's following route (uu). |
+| `interval_pair_ball_goal_axis_lateral_gap_mean` | nullable f32 | Native coverage windows within the same live play; Time-weighted mean absolute horizontal separation perpendicular to the line from own goal-line midpoint to the ball (uu). |
+| `interval_pair_distance_change_rate` | nullable f32 | Native coverage windows within the same live play; Horizontal pair separation change from interval start to end divided by interval duration (uu/s, signed). |
+| `before_ball_pressure_margin_mean` | nullable f32 | Native coverage windows within the same live play; Time-weighted mean closest opponent ball distance minus closest teammate ball distance in the preceding window (uu, signed). |
+| `interval_ball_pressure_margin_mean` | nullable f32 | Native coverage windows within the same live play; Time-weighted mean closest opponent ball distance minus closest teammate ball distance during the interval (uu, signed). |
+| `ball_pressure_margin_change` | nullable f32 | Native coverage windows within the same live play; Following-window mean ball pressure margin minus preceding-window mean margin (uu, signed). |
+| `before_ball_goal_distance_change` | nullable f32 | Native coverage windows within the same live play; Change in ball distance to the own goal-line midpoint at floor height during the preceding window (uu, signed). |
+| `after_distinct_ball_goal_roles_fraction` | nullable f32 | Native coverage windows within the same live play; Time-weighted fraction of the following window in which different paired cars are closer to the ball and own goal-line midpoint. |
+| `after_ball_role_exchange_fraction` | nullable f32 | Native coverage windows within the same live play; Time-weighted fraction of the following window in which the other paired car is closer to the ball than the car closest at the marker. |
+| `subject_prior_route_distance_ratio` | nullable f32 | Native interval frames and preceding coverage window within the same live play; Time-weighted mean horizontal distance from the car to the paired teammate's closest current or earlier route position, divided by mean simultaneous horizontal separation. |
+| `subject_prior_route_lag_s` | nullable f32 | Native interval frames and preceding coverage window within the same live play; Time-weighted mean elapsed time to the paired teammate's closest current or earlier route position (s). |
+| `teammate_prior_route_distance_ratio` | nullable f32 | Native interval frames and preceding coverage window within the same live play; Time-weighted mean horizontal distance from the car to the paired teammate's closest current or earlier route position, divided by mean simultaneous horizontal separation. |
+| `teammate_prior_route_lag_s` | nullable f32 | Native interval frames and preceding coverage window within the same live play; Time-weighted mean elapsed time to the paired teammate's closest current or earlier route position (s). |
