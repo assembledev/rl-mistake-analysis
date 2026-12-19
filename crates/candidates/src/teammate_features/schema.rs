@@ -328,6 +328,60 @@ pub fn definitions(kind: PairedFeatureKind) -> Vec<FeatureDefinition> {
                 }
             }
         }
+        if stacking && stage != "end" {
+            for (name, description) in [
+                (
+                    "team_width",
+                    "Horizontal crossfield span of the active teammates (uu)",
+                ),
+                (
+                    "team_depth",
+                    "Horizontal goalward span of the active teammates (uu)",
+                ),
+                (
+                    "ball_goalward_velocity",
+                    "Ball velocity projected along the team's direction of attack (uu/s)",
+                ),
+                (
+                    "ball_crossfield_speed",
+                    "Magnitude of ball velocity along the field's width axis (uu/s)",
+                ),
+            ] {
+                add(
+                    format!("{stage}_{name}"),
+                    DataType::F32,
+                    true,
+                    source(description),
+                );
+            }
+            for role in ROLES {
+                for (name, description) in [
+                    (
+                        "partner_ball_ray_alignment",
+                        "Cosine between the car-to-ball and car-to-paired-teammate directions",
+                    ),
+                    (
+                        "toward_partner_speed",
+                        "Horizontal car velocity toward the paired teammate (uu/s, signed)",
+                    ),
+                    (
+                        "partner_travel_line_distance",
+                        "Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu)",
+                    ),
+                    (
+                        "nearest_other_teammate_distance",
+                        "Horizontal distance from the car to the nearest active teammate outside the pair (uu)",
+                    ),
+                ] {
+                    add(
+                        format!("{stage}_{role}_{name}"),
+                        DataType::F32,
+                        true,
+                        source(description),
+                    );
+                }
+            }
+        }
         if !stacking {
             for (name, description) in [
                 (
@@ -407,6 +461,35 @@ pub fn definitions(kind: PairedFeatureKind) -> Vec<FeatureDefinition> {
             true,
             format!("{scope}; {source}"),
         );
+    }
+    if stacking {
+        for role in ROLES {
+            for (name, description) in [
+                (
+                    "pair_approach_start_s",
+                    "Start of uninterrupted observed motion toward the paired teammate containing interval start, relative to interval start (s)",
+                ),
+                (
+                    "pair_approach_displacement",
+                    "Displacement from preceding pair approach onset to interval start projected toward the paired teammate at interval start (uu, signed)",
+                ),
+                (
+                    "earlier_partner_path_distance",
+                    "Minimum horizontal distance from the car at the marker to the paired teammate's earlier observed route, starting at the preceding uninterrupted convergence (uu)",
+                ),
+                (
+                    "earlier_partner_path_lag_s",
+                    "Time from the closest earlier position on the paired teammate's observed route to the marker (s)",
+                ),
+            ] {
+                add(
+                    format!("{role}_{name}"),
+                    DataType::F32,
+                    true,
+                    format!("Native observations within the same live play; {description}"),
+                );
+            }
+        }
     }
     if !stacking {
         add("subject_withdrew_first".into(), DataType::Boolean, true, "Native approach end observations within the same live play; true when subject ends the shared approach before teammate, false for the converse, null if neither withdraws earlier or a boundary is unavailable".into());

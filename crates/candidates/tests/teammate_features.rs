@@ -109,6 +109,33 @@ fn shared_position_features_preserve_the_judged_player_and_elapsed_roles() {
 }
 
 #[test]
+fn stacking_features_measure_view_direction_travel_and_earlier_route() {
+    let result = extract(PairedFeatureKind::StackedTooClose, fixture(), &request()).unwrap();
+    let a = &result["rows"][0]["features"];
+    let b = &result["rows"][1]["features"];
+    assert_eq!(a["marker_subject_partner_ball_ray_alignment"], -1.0);
+    assert_eq!(b["marker_subject_partner_ball_ray_alignment"], 1.0);
+    assert_eq!(a["marker_subject_toward_partner_speed"], -100.0);
+    assert_eq!(b["marker_subject_toward_partner_speed"], 150.0);
+    assert_eq!(a["marker_team_width"], 300.0);
+    assert_eq!(b["marker_team_width"], 300.0);
+    assert_eq!(a["marker_team_depth"], 0.0);
+    assert_eq!(a["subject_pair_approach_start_s"], Value::Null);
+    assert_eq!(b["subject_pair_approach_start_s"], -1.0);
+    assert_eq!(b["subject_pair_approach_displacement"], 150.0);
+    assert_eq!(a["subject_earlier_partner_path_distance"], 450.0);
+    assert_eq!(b["subject_earlier_partner_path_distance"], 100.0);
+    assert_eq!(a["subject_earlier_partner_path_lag_s"], 1.0);
+    assert_eq!(b["subject_earlier_partner_path_lag_s"], 2.0);
+    let double = extract(PairedFeatureKind::DoubleCommitting, fixture(), &request()).unwrap();
+    assert!(
+        double["rows"][0]["features"]
+            .get("marker_team_width")
+            .is_none()
+    );
+}
+
+#[test]
 fn shared_challenge_features_measure_approach_order_and_withdrawal() {
     let result = extract(PairedFeatureKind::DoubleCommitting, fixture(), &request()).unwrap();
     let a = &result["rows"][0]["features"];

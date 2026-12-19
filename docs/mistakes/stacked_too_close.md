@@ -84,6 +84,18 @@ Pass `--candidates candidates.json` to select exact candidate identities, or `--
 | `start_teammate_own_goal_distance` | nullable f32 | Native start frame; Distance from the car reference position to its own-goal opening (uu). |
 | `start_teammate_boost_pct` | nullable f32 | Native start frame; Last native boost observation at or before the frame (%). |
 | `start_teammate_pair_to_opponent_gap_ratio` | nullable f32 | Native start frame; Horizontal pair distance divided by the car's nearest active opponent horizontal distance. |
+| `start_team_width` | nullable f32 | Native start frame; Horizontal crossfield span of the active teammates (uu). |
+| `start_team_depth` | nullable f32 | Native start frame; Horizontal goalward span of the active teammates (uu). |
+| `start_ball_goalward_velocity` | nullable f32 | Native start frame; Ball velocity projected along the team's direction of attack (uu/s). |
+| `start_ball_crossfield_speed` | nullable f32 | Native start frame; Magnitude of ball velocity along the field's width axis (uu/s). |
+| `start_subject_partner_ball_ray_alignment` | nullable f32 | Native start frame; Cosine between the car-to-ball and car-to-paired-teammate directions. |
+| `start_subject_toward_partner_speed` | nullable f32 | Native start frame; Horizontal car velocity toward the paired teammate (uu/s, signed). |
+| `start_subject_partner_travel_line_distance` | nullable f32 | Native start frame; Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu). |
+| `start_subject_nearest_other_teammate_distance` | nullable f32 | Native start frame; Horizontal distance from the car to the nearest active teammate outside the pair (uu). |
+| `start_teammate_partner_ball_ray_alignment` | nullable f32 | Native start frame; Cosine between the car-to-ball and car-to-paired-teammate directions. |
+| `start_teammate_toward_partner_speed` | nullable f32 | Native start frame; Horizontal car velocity toward the paired teammate (uu/s, signed). |
+| `start_teammate_partner_travel_line_distance` | nullable f32 | Native start frame; Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu). |
+| `start_teammate_nearest_other_teammate_distance` | nullable f32 | Native start frame; Horizontal distance from the car to the nearest active teammate outside the pair (uu). |
 | `marker_pair_distance` | nullable f32 | Native marker frame; Horizontal distance between car reference positions (uu). |
 | `marker_pair_closing_speed` | nullable f32 | Native marker frame; Horizontal relative velocity projected onto pair separation, positive when closing (uu/s). |
 | `marker_pair_relative_forward` | nullable f32 | Native marker frame; Signed teammate displacement along the judged car's horizontal forward axis (uu). |
@@ -120,6 +132,18 @@ Pass `--candidates candidates.json` to select exact candidate identities, or `--
 | `marker_teammate_own_goal_distance` | nullable f32 | Native marker frame; Distance from the car reference position to its own-goal opening (uu). |
 | `marker_teammate_boost_pct` | nullable f32 | Native marker frame; Last native boost observation at or before the frame (%). |
 | `marker_teammate_pair_to_opponent_gap_ratio` | nullable f32 | Native marker frame; Horizontal pair distance divided by the car's nearest active opponent horizontal distance. |
+| `marker_team_width` | nullable f32 | Native marker frame; Horizontal crossfield span of the active teammates (uu). |
+| `marker_team_depth` | nullable f32 | Native marker frame; Horizontal goalward span of the active teammates (uu). |
+| `marker_ball_goalward_velocity` | nullable f32 | Native marker frame; Ball velocity projected along the team's direction of attack (uu/s). |
+| `marker_ball_crossfield_speed` | nullable f32 | Native marker frame; Magnitude of ball velocity along the field's width axis (uu/s). |
+| `marker_subject_partner_ball_ray_alignment` | nullable f32 | Native marker frame; Cosine between the car-to-ball and car-to-paired-teammate directions. |
+| `marker_subject_toward_partner_speed` | nullable f32 | Native marker frame; Horizontal car velocity toward the paired teammate (uu/s, signed). |
+| `marker_subject_partner_travel_line_distance` | nullable f32 | Native marker frame; Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu). |
+| `marker_subject_nearest_other_teammate_distance` | nullable f32 | Native marker frame; Horizontal distance from the car to the nearest active teammate outside the pair (uu). |
+| `marker_teammate_partner_ball_ray_alignment` | nullable f32 | Native marker frame; Cosine between the car-to-ball and car-to-paired-teammate directions. |
+| `marker_teammate_toward_partner_speed` | nullable f32 | Native marker frame; Horizontal car velocity toward the paired teammate (uu/s, signed). |
+| `marker_teammate_partner_travel_line_distance` | nullable f32 | Native marker frame; Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu). |
+| `marker_teammate_nearest_other_teammate_distance` | nullable f32 | Native marker frame; Horizontal distance from the car to the nearest active teammate outside the pair (uu). |
 | `end_pair_distance` | nullable f32 | Native end frame; Horizontal distance between car reference positions (uu). |
 | `end_pair_closing_speed` | nullable f32 | Native end frame; Horizontal relative velocity projected onto pair separation, positive when closing (uu/s). |
 | `end_pair_relative_forward` | nullable f32 | Native end frame; Signed teammate displacement along the judged car's horizontal forward axis (uu). |
@@ -176,3 +200,11 @@ Pass `--candidates candidates.json` to select exact candidate identities, or `--
 | `subject_convergence_displacement` | nullable f32 | Native interval frames; Subject displacement from start to marker toward the teammate's starting position (uu, signed). |
 | `teammate_convergence_displacement` | nullable f32 | Native interval frames; Teammate displacement from start to marker toward the subject's starting position (uu, signed). |
 | `pair_nearer_than_opponents_fraction` | nullable f32 | Native interval frames; Elapsed fraction with both horizontally closer to one another than to their respective nearest active opponent. |
+| `subject_pair_approach_start_s` | nullable f32 | Native observations within the same live play; Start of uninterrupted observed motion toward the paired teammate containing interval start, relative to interval start (s). |
+| `subject_pair_approach_displacement` | nullable f32 | Native observations within the same live play; Displacement from preceding pair approach onset to interval start projected toward the paired teammate at interval start (uu, signed). |
+| `subject_earlier_partner_path_distance` | nullable f32 | Native observations within the same live play; Minimum horizontal distance from the car at the marker to the paired teammate's earlier observed route, starting at the preceding uninterrupted convergence (uu). |
+| `subject_earlier_partner_path_lag_s` | nullable f32 | Native observations within the same live play; Time from the closest earlier position on the paired teammate's observed route to the marker (s). |
+| `teammate_pair_approach_start_s` | nullable f32 | Native observations within the same live play; Start of uninterrupted observed motion toward the paired teammate containing interval start, relative to interval start (s). |
+| `teammate_pair_approach_displacement` | nullable f32 | Native observations within the same live play; Displacement from preceding pair approach onset to interval start projected toward the paired teammate at interval start (uu, signed). |
+| `teammate_earlier_partner_path_distance` | nullable f32 | Native observations within the same live play; Minimum horizontal distance from the car at the marker to the paired teammate's earlier observed route, starting at the preceding uninterrupted convergence (uu). |
+| `teammate_earlier_partner_path_lag_s` | nullable f32 | Native observations within the same live play; Time from the closest earlier position on the paired teammate's observed route to the marker (s). |
