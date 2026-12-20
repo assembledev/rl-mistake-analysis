@@ -2,7 +2,6 @@
 
 import json
 import math
-import re
 
 import pyarrow as pa
 
@@ -15,19 +14,7 @@ arrays = context_dataset.arrays
 
 
 def identity(row):
-    checksum = row["replay_sha256"]
-    if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
-        raise ValueError("Invalid replay fingerprint")
-    if any(
-        type(row[name]) is not int or row[name] < 0 for name in ("frame", "end_frame")
-    ):
-        raise ValueError("Interval frames must be nonnegative integers")
-    if row["end_frame"] <= row["frame"]:
-        raise ValueError("The interval must end after its opening frame")
-    player = row["player_id"]
-    if not isinstance(player, dict) or not player:
-        raise ValueError("An explicit player identity is required")
-    return checksum, row["frame"], row["end_frame"], json.dumps(player, sort_keys=True)
+    return context_dataset.interval_identity(row)
 
 
 def supports_schema(schema):

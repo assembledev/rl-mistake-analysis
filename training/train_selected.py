@@ -52,6 +52,7 @@ MODELS = {
     ("bang_with_time", "catboost"): (CatBoostClassifier, catboost),
     ("bang_with_time", "additive_ebm"): (ExplainableBoostingClassifier, additive_ebm),
     ("bang_with_time", "extra_trees"): (extra_trees_pipeline, extra_trees),
+    ("too_far_from_play", "extra_trees"): (extra_trees_pipeline, extra_trees),
 }
 
 

@@ -13,10 +13,13 @@ mod feature_values;
 mod impact_sampling;
 pub mod input;
 pub mod kind;
+mod live_play;
 mod native_bump;
 mod native_touch;
 mod overcommitting;
 pub mod overcommitting_features;
+mod too_far_from_play;
+pub mod too_far_from_play_features;
 
 pub use input::ReplayFacts;
 pub use kind::{Candidate, CandidateBatch, KindDefinition, MistakeKind};

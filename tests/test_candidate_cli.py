@@ -66,13 +66,14 @@ def test_all_candidates_requires_native_frames_and_matches_each_kind(
         "bumping_teammate",
         "bang_with_time",
         "overcommitting",
+        "too_far_from_play",
     ]
     for batch in batches:
         selected = run(engine, "candidates", batch["kind"], document=document)
         assert selected.returncode == 0, selected.stderr
         assert json.loads(selected.stdout) == [batch]
     del document["outputs"]["replay_data"]
-    for kind in ("overcommitting", "--all"):
+    for kind in ("overcommitting", "too_far_from_play", "--all"):
         result = run(engine, "candidates", kind, document=document)
         assert result.returncode == 1
         assert not result.stdout
@@ -92,3 +93,39 @@ def test_invalid_candidate_scope_fails_before_reading_input(engine, options, mes
     assert result.returncode == 1
     assert not result.stdout
     assert message in result.stderr
+
+
+def test_positioning_candidates_expose_separate_candidate_and_context_contracts(engine):
+    kind = "too_far_from_play"
+    result = run(engine, "contract", kind, document={})
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "kind": kind,
+        "input_schema": "too_far_from_play.candidates.v1",
+        "feature_names": [],
+    }
+    result = run(
+        engine,
+        "contract",
+        kind,
+        "--schema",
+        "too_far_from_play.context.v1",
+        document={},
+    )
+    assert result.returncode == 0, result.stderr
+    contract = json.loads(result.stdout)
+    assert contract["input_schema"] == "too_far_from_play.context.v1"
+    assert contract["feature_names"] == [
+        feature["name"] for feature in contract["feature_definitions"]
+    ]
+    result = run(
+        engine,
+        "prepare",
+        "labels.json",
+        "replays",
+        "training.parquet",
+        kind,
+        document={},
+    )
+    assert result.returncode == 1
+    assert "training.too_far_from_play_dataset" in result.stderr

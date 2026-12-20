@@ -1,7 +1,9 @@
-use super::{Evidence, Extractor, Samples, closing_speed, count};
+use super::{Evidence, Extractor, Samples, count};
 use crate::feature_geometry::{directed_at_goal, goal_opening_distance};
 use crate::feature_input::Body;
-use crate::feature_measurements::{possession_durations, surrounding_players, team_basis};
+use crate::feature_measurements::{
+    possession_durations, surrounding_players, team_basis, velocity_toward,
+};
 use crate::feature_values::Values;
 use serde_json::Value;
 
@@ -44,7 +46,7 @@ impl Extractor<'_> {
             "approach_subject_ball_closing_speed",
             subject
                 .zip(ball)
-                .and_then(|(car, ball)| closing_speed(car, ball)),
+                .and_then(|(car, ball)| velocity_toward(car, ball)),
         )?;
         let surroundings = surrounding_players(c, &self.roster, &e.player, e.is_team_0, frame)?;
         let opponent = surroundings.closest_opponent;
@@ -58,7 +60,7 @@ impl Extractor<'_> {
             opponent
                 .as_ref()
                 .zip(ball)
-                .and_then(|(car, ball)| closing_speed(car.body, ball)),
+                .and_then(|(car, ball)| velocity_toward(car.body, ball)),
         )?;
         for (name, frame, selected) in [
             (
@@ -84,7 +86,7 @@ impl Extractor<'_> {
                 teammate
                     .as_ref()
                     .zip(c.ball(frame))
-                    .and_then(|(car, ball)| closing_speed(car.body, ball)),
+                    .and_then(|(car, ball)| velocity_toward(car.body, ball)),
             )?;
         }
         values.float(

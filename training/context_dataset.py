@@ -13,6 +13,24 @@ METADATA_KEY = b"rl_mistake_analysis_features"
 DATA_TYPES = {"boolean": pa.bool_(), "f32": pa.float32(), "u32": pa.uint32()}
 
 
+def interval_identity(row, *, allow_single_frame=False):
+    checksum = row["replay_sha256"]
+    if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+        raise ValueError("Invalid replay fingerprint")
+    if any(
+        type(row[name]) is not int or row[name] < 0 for name in ("frame", "end_frame")
+    ):
+        raise ValueError("Interval frames must be nonnegative integers")
+    if row["end_frame"] < row["frame"] or (
+        row["end_frame"] == row["frame"] and not allow_single_frame
+    ):
+        raise ValueError("The interval must end after its opening frame")
+    player = row["player_id"]
+    if not isinstance(player, dict) or not player:
+        raise ValueError("An explicit player identity is required")
+    return checksum, row["frame"], row["end_frame"], json.dumps(player, sort_keys=True)
+
+
 def load(
     path,
     *,
