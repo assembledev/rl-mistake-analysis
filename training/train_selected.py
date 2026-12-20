@@ -26,7 +26,7 @@ from sklearn.metrics import (
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 
-from training import calibrated_svm
+from training import calibrated_svm, overcommitting_augmentation
 from training.dataset import arrays, load, select_features
 from training.export import model_entry, write_manifest
 from training.onnx_export import additive_ebm, catboost, extra_trees, verify, xgboost
@@ -53,6 +53,8 @@ MODELS = {
     ("bang_with_time", "catboost"): (CatBoostClassifier, catboost),
     ("bang_with_time", "additive_ebm"): (ExplainableBoostingClassifier, additive_ebm),
     ("bang_with_time", "extra_trees"): (extra_trees_pipeline, extra_trees),
+    ("overcommitting", "catboost"): (CatBoostClassifier, catboost),
+    ("overcommitting", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
     ("too_far_from_play", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("double_committing", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
 }
@@ -107,6 +109,7 @@ def train(
     *,
     source_revision,
     config=CONFIG,
+    fit_order=None,
 ):
     """Fit one fixed configuration, evaluate complete held-out replays, and verify ONNX."""
     settings = json.loads(Path(config).read_text())
@@ -151,6 +154,29 @@ def train(
     )
     if set(groups[train_rows]) & set(groups[test_rows]):
         raise ValueError("A match crosses the training and test partitions")
+    original = None
+    if (
+        settings.get("augmentation") == "left_right_mirror.v1"
+        and settings["kind"] == "overcommitting"
+    ):
+        train_rows = np.concatenate((train_rows, train_rows + len(labels)))
+        features, labels, groups, original = overcommitting_augmentation.views(
+            features, labels, groups, contract["feature_names"]
+        )
+        replay_groups = np.tile(replay_groups, 2)
+    elif "augmentation" in settings:
+        raise ValueError("Unsupported selected recipe augmentation")
+    if settings.get("fit_order") == "explicit" and fit_order is None:
+        raise ValueError("This release requires the original training view order")
+    if fit_order is not None:
+        ordered = json.loads(Path(fit_order).read_text())
+        if (
+            not isinstance(ordered, list)
+            or any(type(index) is not int for index in ordered)
+            or sorted(ordered) != train_rows.tolist()
+        ):
+            raise ValueError("Fit order must contain each training view exactly once")
+        train_rows = np.asarray(ordered)
     weighting = settings["class_weighting"]
     fit_parameters = {}
     weight_powers = {"sqrt_balanced": 0.5, "balanced": 1.0}
@@ -183,6 +209,7 @@ def train(
             features[train_rows],
             labels[train_rows],
             groups[train_rows],
+            original=original[train_rows] if original is not None else None,
             **fit_parameters,
         )
     else:
@@ -247,6 +274,14 @@ def train(
             )
         },
     }
+    if original is not None:
+        report["augmentation"] = {
+            "method": settings["augmentation"],
+            "original_rows": int(original.sum()),
+            "training_original_rows": int(original[train_rows].sum()),
+            "training_views": ["original", "left_right_mirror"],
+            "test_views": ["original"],
+        }
     if settings["model"] == "additive_ebm":
         report["fitted_parameters"] = {
             "intercept": classifier.intercept_.tolist(),
@@ -323,6 +358,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-revision", required=True)
     parser.add_argument("--config", type=Path, default=CONFIG)
+    parser.add_argument("--fit-order", type=Path)
     args = parser.parse_args()
     report = train(
         args.training_table,
@@ -330,6 +366,7 @@ def main():
         args.output,
         source_revision=args.source_revision,
         config=args.config,
+        fit_order=args.fit_order,
     )
     print(json.dumps(report["partition_metrics"], allow_nan=False))
 
