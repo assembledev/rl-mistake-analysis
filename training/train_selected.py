@@ -153,10 +153,12 @@ def train(
         raise ValueError("A match crosses the training and test partitions")
     weighting = settings["class_weighting"]
     fit_parameters = {}
-    if weighting == "sqrt_balanced":
+    weight_powers = {"sqrt_balanced": 0.5, "balanced": 1.0}
+    if weighting in weight_powers:
+        power = weight_powers[weighting]
         training_labels = labels[train_rows]
         counts = np.bincount(training_labels, minlength=2)
-        weights = np.sqrt(len(training_labels) / (2 * counts))
+        weights = (len(training_labels) / (2 * counts)) ** power
         weights /= np.mean(weights[training_labels])
         weight_parameter = (
             "classifier__sample_weight"
@@ -166,7 +168,7 @@ def train(
         fit_parameters[weight_parameter] = weights[training_labels]
         weighting = {
             "method": weighting,
-            "power": 0.5,
+            "power": power,
             "normalization": "mean training-row weight equals one",
             "training_class_counts": counts.tolist(),
             "training_class_weights": weights.tolist(),
