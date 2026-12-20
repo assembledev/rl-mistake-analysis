@@ -26,6 +26,7 @@ from sklearn.metrics import (
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 
+from training import calibrated_svm
 from training.dataset import arrays, load, select_features
 from training.export import model_entry, write_manifest
 from training.onnx_export import additive_ebm, catboost, extra_trees, verify, xgboost
@@ -53,6 +54,7 @@ MODELS = {
     ("bang_with_time", "additive_ebm"): (ExplainableBoostingClassifier, additive_ebm),
     ("bang_with_time", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("too_far_from_play", "extra_trees"): (extra_trees_pipeline, extra_trees),
+    ("double_committing", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
 }
 
 
@@ -98,7 +100,14 @@ def metrics(labels, probabilities, threshold):
     }
 
 
-def train(training_table, test_replays, output, *, source_revision, config=CONFIG):
+def train(
+    training_table,
+    test_replays,
+    output,
+    *,
+    source_revision,
+    config=CONFIG,
+):
     """Fit one fixed configuration, evaluate complete held-out replays, and verify ONNX."""
     settings = json.loads(Path(config).read_text())
     identity = (settings["kind"], settings["model"])
@@ -136,9 +145,12 @@ def train(training_table, test_replays, output, *, source_revision, config=CONFI
     if contract["sampling"] != settings["sampling"]:
         raise ValueError("Training data and recipe sampling methods differ")
     features, labels, groups = arrays(table, contract)
+    replay_groups = table["replay_sha256"].to_numpy()
     train_rows, test_rows = partitions(
-        labels, groups, json.loads(Path(test_replays).read_text())
+        labels, replay_groups, json.loads(Path(test_replays).read_text())
     )
+    if set(groups[train_rows]) & set(groups[test_rows]):
+        raise ValueError("A match crosses the training and test partitions")
     weighting = settings["class_weighting"]
     fit_parameters = {}
     if weighting == "sqrt_balanced":
@@ -163,7 +175,16 @@ def train(training_table, test_replays, output, *, source_revision, config=CONFI
     elif weighting != "none":
         raise ValueError("Unsupported selected recipe class weighting")
     classifier = classifier_type(**settings["hyperparameters"])
-    classifier.fit(features[train_rows], labels[train_rows], **fit_parameters)
+    if settings["model"] == "svm_rbf":
+        calibrated_svm.fit(
+            classifier,
+            features[train_rows],
+            labels[train_rows],
+            groups[train_rows],
+            **fit_parameters,
+        )
+    else:
+        classifier.fit(features[train_rows], labels[train_rows], **fit_parameters)
     probabilities = classifier.predict_proba(features)[:, 1]
     graph = exporter(classifier, features)
     validation = verify(graph, features, probabilities)
@@ -193,11 +214,11 @@ def train(training_table, test_replays, output, *, source_revision, config=CONFI
         "dataset": {
             "training_parquet_sha256": dataset_hash,
             "rows": len(labels),
-            "replays": len(set(groups)),
+            "replays": len(set(replay_groups)),
             "train_rows": len(train_rows),
             "test_rows": len(test_rows),
-            "train_replays": len(set(groups[train_rows])),
-            "test_replays": len(set(groups[test_rows])),
+            "train_replays": len(set(replay_groups[train_rows])),
+            "test_replays": len(set(replay_groups[test_rows])),
         },
         "partition_metrics": {
             "train": metrics(labels[train_rows], probabilities[train_rows], threshold),
@@ -214,6 +235,7 @@ def train(training_table, test_replays, output, *, source_revision, config=CONFI
                     "catboost": "catboost",
                     "additive_ebm": "interpret-core",
                     "extra_trees": "scikit-learn",
+                    "svm_rbf": "scikit-learn",
                 }[settings["model"]],
                 "joblib",
                 "scikit-learn",
@@ -261,6 +283,8 @@ def train(training_table, test_replays, output, *, source_revision, config=CONFI
         classifier.save_model(output / "catboost.cbm")
     elif settings["model"] == "additive_ebm":
         joblib.dump(classifier, output / "ebm.joblib")
+    elif settings["model"] == "svm_rbf":
+        joblib.dump(classifier, output / "svm_rbf.joblib")
     else:
         joblib.dump(classifier, output / "extra_trees.joblib")
     (output / "recipe.json").write_text(

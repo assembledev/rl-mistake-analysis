@@ -47,6 +47,7 @@ Model inputs are float32 values in contract order. Boolean measurements become `
 | `bang_with_time` | `0.2.0` | Additive EBM | 142 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.2.0.json) |
 | `bang_with_time` | `0.3.0` | Extra Trees | 141 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.3.0.json) |
 | `too_far_from_play` | `0.1.0` | Extra Trees | 35 | Square-root inverse frequency | 0.55 | [Recipe](../training/configs/too_far_from_play_0.1.0.json) |
+| `double_committing` | `0.1.0` | RBF SVM | 168 | Square-root inverse frequency | 0.45 | [Recipe](../training/configs/double_committing_0.1.0.json) |
 
 Prepare a labeled table using the kind's guide and create a JSON array of replay checksums to reserve for testing. Every row from those replays stays out of training. Select the configuration for the intended release:
 
@@ -58,6 +59,8 @@ python -m training.train_selected artifacts/bang_training.parquet \
 ```
 
 The default configuration is teammate bump `0.1.0`. Each recipe selects its exact input order from the extracted feature catalog and requires matching frame selection settings. Bang `0.3.0` records `bang_with_time.candidates.v2`, using data prepared with the following-opponent rule and excluding fifties at both contacts. Square-root inverse-frequency weighting uses training labels to calculate class weights and normalizes them to a mean training-row weight of one.
+
+Double Committing `0.1.0` uses three stratified, match-grouped sigmoid calibration folds. The prepared table's `split_group` column assigns recordings of the same match to one identifier. All recordings of a held-out match belong to the reserved replay list.
 
 Use a new output directory for each run. It retains the recipe, native fitted model, split indices, labels, probabilities, evaluation report, and package versions. The ONNX model and report are stored under `models/<kind>/<version>/`, with a root model catalog. EBM reports also retain the fitted intercept, numeric cuts, and term scores.
 

@@ -6,7 +6,7 @@ use rl_mistake_analysis_candidates::bump_features;
 use rl_mistake_analysis_candidates::feature_contract::{self, FeatureSampling, ReplayAnalysis};
 use rl_mistake_analysis_candidates::{
     CandidateBatch, MistakeKind, ReplayFacts, bang_features, overcommitting_features,
-    too_far_from_play_features,
+    teammate_features, too_far_from_play_features,
 };
 use rl_mistake_analysis_inference::{Model, manifest::Manifest};
 use std::{env, fs, io, path::Path};
@@ -26,6 +26,8 @@ const HELP: &str = "Usage:
   rl-mistake-analysis overcommitting-feature-contract
   rl-mistake-analysis too-far-from-play-features SAMPLING.json [--player PLAYER_ID_JSON] [--candidates BATCH.json | --annotations ANNOTATIONS.json] < replay.json
   rl-mistake-analysis too-far-from-play-feature-contract
+  rl-mistake-analysis teammate-feature-contract KIND
+  rl-mistake-analysis teammate-features KIND SAMPLING.json [--candidates BATCH.json | --intervals INTERVALS.json] < replay.json
   rl-mistake-analysis contract KIND
   rl-mistake-analysis contract KIND --schema bumping_teammate.context.v1
   rl-mistake-analysis contract KIND --schema bang_with_time.context.v1
@@ -43,7 +45,7 @@ Available output types: events, replay_data, stats, stats_timeline, features.
 replay-data exports the full structured subtr-actor replay, including frames and gameplay events.
 events extracts subtr-actor events from a Rocket League replay.
 candidates requires a KIND or --all to select every implemented kind.
-Overcommitting, too_far_from_play and --all require combined events,replay_data exports.
+Interval kinds and --all require combined events,replay_data exports.
 Bump and bang also accept events-only exports.
 bump-features computes subject-specific measurements from combined events,replay_data exports.
 SAMPLING.json must specify method: first_acceleration_peak_then_minimum for bump,
@@ -56,6 +58,8 @@ overcommitting-features computes one interval context row per judged player.
 too-far-from-play-features computes native interval context per judged player.
 --candidates supplies exact native interval candidates instead of running selection.
 --annotations selects exact reviewed too_far_from_play incidents for the recording.
+teammate-features computes native paired context for double_committing.
+--intervals accepts a recording checksum and exact reviewed participant intervals.
 contract emits a kind's feature schema and ordered feature names.
 validate-annotations checks replay references and incident annotations.
 prepare writes native training tables. Use the Python dataset adapters for context features.
@@ -71,6 +75,33 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         [command] if command == "outputs" => output::catalog(),
+        [command, name] if command == "teammate-feature-contract" => {
+            let kind = MistakeKind::parse(name)?;
+            let paired = teammate_features::PairedFeatureKind::parse(kind.name())?;
+            serde_json::json!({"input_schema": paired.schema(), "feature_definitions": teammate_features::definitions(paired)})
+        }
+        [command, name, sampling, options @ ..] if command == "teammate-features" => {
+            let kind = MistakeKind::parse(name)?;
+            let paired = teammate_features::PairedFeatureKind::parse(kind.name())?;
+            let sampling: FeatureSampling = serde_json::from_slice(&fs::read(sampling)?)?;
+            let analysis: ReplayAnalysis = serde_json::from_reader(io::stdin().lock())?;
+            let features = match options {
+                [flag, path] if flag == "--intervals" => {
+                    let request = serde_json::from_slice(&fs::read(path)?)?;
+                    teammate_features::extract(paired, &analysis, sampling, &request)?
+                }
+                [flag, path] if flag == "--candidates" => {
+                    let [batch]: [CandidateBatch; 1] = serde_json::from_slice(&fs::read(path)?)?;
+                    teammate_features::extract_for_candidates(paired, &analysis, sampling, &batch)?
+                }
+                [] => {
+                    let batch = kind.candidates_from_analysis(&analysis)?;
+                    teammate_features::extract_for_candidates(paired, &analysis, sampling, &batch)?
+                }
+                _ => return Err("invalid paired feature options".into()),
+            };
+            serde_json::to_value(features)?
+        }
         [command]
             if matches!(
                 command.as_str(),
@@ -296,6 +327,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 serde_json::from_reader(io::stdin().lock())?;
                             let (candidates, features) =
                                 too_far_from_play_features::extract(&analysis, sampling, None)?;
+                            model.score_context(candidates, features)?
+                        }
+                        MistakeKind::DoubleCommitting => {
+                            let analysis: ReplayAnalysis =
+                                serde_json::from_reader(io::stdin().lock())?;
+                            let candidates = kind.candidates_from_analysis(&analysis)?;
+                            let features = teammate_features::extract_for_candidates(
+                                teammate_features::PairedFeatureKind::DoubleCommitting,
+                                &analysis,
+                                sampling,
+                                &candidates,
+                            )?;
                             model.score_context(candidates, features)?
                         }
                     }

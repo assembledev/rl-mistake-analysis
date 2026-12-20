@@ -9,6 +9,7 @@ from pathlib import Path
 
 import onnx
 
+from training import paired_teammate_dataset
 from training.dataset import CONTEXT_READERS, load, select_features
 
 
@@ -119,6 +120,9 @@ def model_entry(
     if any(
         reader.supports_schema(contract["input_schema"])
         for reader in CONTEXT_READERS.values()
+    ) or any(
+        paired_teammate_dataset.supports_schema(contract["input_schema"], kind)
+        for kind in paired_teammate_dataset.CONTEXT_SCHEMAS
     ):
         entry["sampling"] = contract["sampling"]
     return entry
