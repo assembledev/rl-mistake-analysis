@@ -55,6 +55,7 @@ MODELS = {
     ("bang_with_time", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("too_far_from_play", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("double_committing", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
+    ("stacked_too_close", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
 }
 
 

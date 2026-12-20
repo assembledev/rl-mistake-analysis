@@ -9,9 +9,41 @@ import pytest
 from test_participant_pipeline import SAMPLING, analysis, run
 from xgboost import XGBClassifier
 
+from training import calibrated_svm
 from training.bump_features import compute
 from training.dataset import arrays, load, select_features
+from training.onnx_export import verify
 from training.train_selected import CONFIG, partitions, train
+
+
+def test_grouped_weighted_rbf_export():
+    groups = np.repeat(np.arange(12), 4)
+    labels = np.tile([0, 0, 0, 1], 12)
+    features = (
+        np.random.default_rng(42).normal(size=(len(labels), 3)).astype(np.float32)
+    )
+    features[::5, 0] = np.nan
+    model = calibrated_svm.rbf(
+        C=1.0, gamma="scale", random_state=42, calibration_folds=3, calibration_seed=43
+    )
+    weights = np.sqrt(len(labels) / (2 * np.bincount(labels)))[labels]
+    weights /= weights.mean()
+    calibrated_svm.fit(model, features, labels, groups, sample_weight=weights)
+    for (fitting, calibration), fitted in zip(
+        model.cv.split(features, labels, groups),
+        model.calibrated_classifiers_,
+        strict=True,
+    ):
+        assert not set(groups[fitting]) & set(groups[calibration])
+        imputed = fitted.estimator.named_steps["imputer"].transform(features[fitting])
+        np.testing.assert_allclose(
+            fitted.estimator.named_steps["scaler"].mean_,
+            imputed.mean(axis=0),
+            atol=1e-7,
+        )
+    probabilities = model.predict_proba(features)[:, 1]
+    report = verify(calibrated_svm.export(model, features), features, probabilities)
+    assert report["rows"] == len(labels)
 
 
 def test_selected_recipe_exports_model_scored_by_the_cli(engine, tmp_path):
