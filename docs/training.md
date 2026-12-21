@@ -46,6 +46,11 @@ Model inputs are float32 values in contract order. Boolean measurements become `
 | `bang_with_time` | `0.1.0` | CatBoost | 103 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.1.0.json) |
 | `bang_with_time` | `0.2.0` | Additive EBM | 142 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.2.0.json) |
 | `bang_with_time` | `0.3.0` | Extra Trees | 141 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.3.0.json) |
+| `bang_with_time` | `0.4.0` | Extra Trees | 141 | Square-root inverse frequency | 0.40 | [Recipe](../training/configs/bang_with_time_0.4.0.json) |
+| `bang_with_time` | `0.5.0` | Extra Trees | 139 | Inverse frequency | 0.525 | [Recipe](../training/configs/bang_with_time_0.5.0.json) |
+| `overcommitting` | `0.1.0` | CatBoost | 90 | Inverse frequency | 0.40 | [Recipe](../training/configs/overcommitting_0.1.0.json) |
+| `overcommitting` | `0.2.0` | RBF SVM | 90 | Inverse frequency | 0.75 | [Recipe](../training/configs/overcommitting_0.2.0.json) |
+| `overcommitting` | `0.3.0` | RBF SVM | 90 | Inverse frequency | 0.80 | [Recipe](../training/configs/overcommitting_0.3.0.json) |
 | `too_far_from_play` | `0.1.0` | Extra Trees | 35 | Square-root inverse frequency | 0.55 | [Recipe](../training/configs/too_far_from_play_0.1.0.json) |
 | `double_committing` | `0.1.0` | RBF SVM | 168 | Square-root inverse frequency | 0.45 | [Recipe](../training/configs/double_committing_0.1.0.json) |
 | `stacked_too_close` | `0.1.0` | RBF SVM | 165 | Square-root inverse frequency | 0.50 | [Recipe](../training/configs/stacked_too_close_0.1.0.json) |
@@ -59,7 +64,9 @@ python -m training.train_selected artifacts/bang_training.parquet \
   --source-revision YOUR_CODE_REVISION
 ```
 
-The default configuration is teammate bump `0.1.0`. Each recipe selects its exact input order from the extracted feature catalog and requires matching frame selection settings. Bang `0.3.0` records `bang_with_time.candidates.v2`, using data prepared with the following-opponent rule and excluding fifties at both contacts. Square-root inverse-frequency weighting uses training labels to calculate class weights and normalizes them to a mean training-row weight of one.
+The default configuration is teammate bump `0.1.0`. Each recipe selects its exact input order from the extracted feature catalog and requires matching frame selection settings. Bang releases from `0.3.0` use `bang_with_time.candidates.v2`, with the following-opponent rule and fifties excluded at both contacts. Class weights are calculated from the training labels using inverse class frequency raised to the configured power (0.5 or 1.0) and normalized to a mean training-row weight of one.
+
+Overcommitting recipes take original reviewed intervals and append a left-right reflected view of each training interval only. Both views of training replays enter fitting, while evaluation and sigmoid calibration use original views. The RBF SVM uses three replay-grouped calibration folds. For Overcommitting `0.3.0`, pass `--fit-order` with a JSON array containing the ordered indices of every training view. Original rows occupy indices `0` through `N - 1`; their reflected views occupy indices `N` through `2N - 1`. Only training indices are valid. The run saves this order in `fit_order.json`. Split indices, dataset counts, predictions and partition metrics refer to original rows; `augmentation.fit_rows` counts both training views.
 
 Double Committing and Stacking `0.1.0` use three stratified, match-grouped sigmoid calibration folds. The prepared table's `split_group` column assigns recordings of the same match to one identifier. All recordings of a held-out match belong to the reserved replay list. Each fold fits median imputation with missing-value indicators, standard scaling and an RBF SVM. The calibrated probabilities are averaged, and the ONNX graph includes the complete fitted pipeline.
 

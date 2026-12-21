@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(
-    "version, width", [("0.1.0", 103), ("0.2.0", 142), ("0.3.0", 141)]
+    "version, width",
+    [("0.1.0", 103), ("0.2.0", 142), ("0.3.0", 141), ("0.4.0", 141), ("0.5.0", 139)],
 )
 def test_selected_bang_release_matches_native_and_cli_probabilities(
     engine, combined_analysis, tmp_path, version, width
@@ -80,7 +81,8 @@ def test_selected_bang_release_matches_native_and_cli_probabilities(
     assert not set(groups[splits["train"]]) & set(groups[splits["test"]])
     weighting = report["class_weighting"]
     assert weighting["training_class_counts"] == [30, 10]
-    expected_weights = np.sqrt(40 / (2 * np.array([30, 10])))
+    power = 1 if version == "0.5.0" else 0.5
+    expected_weights = (40 / (2 * np.array([30, 10]))) ** power
     expected_weights /= np.average(expected_weights, weights=[30, 10])
     np.testing.assert_allclose(weighting["training_class_weights"], expected_weights)
     assert report["feature_contract"]["feature_names"] == settings["feature_names"]
