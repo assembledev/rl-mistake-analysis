@@ -50,7 +50,8 @@ pub fn context_key(candidate: &Candidate) -> Result<String, String> {
         | crate::annotations::IncidentAnchor::TooFarFromPlay { frame, end_frame } => {
             Ok(format!("{}:{frame}:{end_frame}", candidate.kind))
         }
-        crate::annotations::IncidentAnchor::DoubleCommitting { .. } => {
+        crate::annotations::IncidentAnchor::DoubleCommitting { .. }
+        | crate::annotations::IncidentAnchor::StackedTooClose { .. } => {
             crate::teammate_features::PairInterval::from_candidate(candidate)?.key(&candidate.kind)
         }
         _ => match candidate.source_event_ids.as_slice() {

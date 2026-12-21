@@ -21,6 +21,7 @@ mod overcommitting;
 pub mod overcommitting_features;
 mod paired_candidates;
 mod paired_geometry;
+mod stacked_too_close;
 pub mod teammate_features;
 mod too_far_from_play;
 pub mod too_far_from_play_features;

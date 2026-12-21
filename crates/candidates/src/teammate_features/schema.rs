@@ -328,6 +328,60 @@ pub fn definitions(kind: PairedFeatureKind) -> Vec<FeatureDefinition> {
                 }
             }
         }
+        if stacking && stage != "end" {
+            for (name, description) in [
+                (
+                    "team_width",
+                    "Horizontal crossfield span of the active teammates (uu)",
+                ),
+                (
+                    "team_depth",
+                    "Horizontal goalward span of the active teammates (uu)",
+                ),
+                (
+                    "ball_goalward_velocity",
+                    "Ball velocity projected along the team's direction of attack (uu/s)",
+                ),
+                (
+                    "ball_crossfield_speed",
+                    "Magnitude of ball velocity along the field's width axis (uu/s)",
+                ),
+            ] {
+                add(
+                    format!("{stage}_{name}"),
+                    DataType::F32,
+                    true,
+                    source(description),
+                );
+            }
+            for role in ROLES {
+                for (name, description) in [
+                    (
+                        "partner_ball_ray_alignment",
+                        "Cosine between the car-to-ball and car-to-paired-teammate directions",
+                    ),
+                    (
+                        "toward_partner_speed",
+                        "Horizontal car velocity toward the paired teammate (uu/s, signed)",
+                    ),
+                    (
+                        "partner_travel_line_distance",
+                        "Horizontal perpendicular distance from the paired teammate to the line along the car's velocity (uu)",
+                    ),
+                    (
+                        "nearest_other_teammate_distance",
+                        "Horizontal distance from the car to the nearest active teammate outside the pair (uu)",
+                    ),
+                ] {
+                    add(
+                        format!("{stage}_{role}_{name}"),
+                        DataType::F32,
+                        true,
+                        source(description),
+                    );
+                }
+            }
+        }
         if !stacking {
             for (name, description) in [
                 (
@@ -407,6 +461,113 @@ pub fn definitions(kind: PairedFeatureKind) -> Vec<FeatureDefinition> {
             true,
             format!("{scope}; {source}"),
         );
+    }
+    if stacking {
+        for role in ROLES {
+            for (name, description) in [
+                (
+                    "pair_approach_start_s",
+                    "Start of uninterrupted observed motion toward the paired teammate containing interval start, relative to interval start (s)",
+                ),
+                (
+                    "pair_approach_displacement",
+                    "Displacement from preceding pair approach onset to interval start projected toward the paired teammate at interval start (uu, signed)",
+                ),
+                (
+                    "earlier_partner_path_distance",
+                    "Minimum horizontal distance from the car at the marker to the paired teammate's earlier observed route, starting at the preceding uninterrupted convergence (uu)",
+                ),
+                (
+                    "earlier_partner_path_lag_s",
+                    "Time from the closest earlier position on the paired teammate's observed route to the marker (s)",
+                ),
+            ] {
+                add(
+                    format!("{role}_{name}"),
+                    DataType::F32,
+                    true,
+                    format!("Native observations within the same live play; {description}"),
+                );
+            }
+        }
+        for (name, description) in [
+            (
+                "before_pair_route_alignment",
+                "Cosine between the cars' net horizontal displacements in the preceding window",
+            ),
+            (
+                "after_pair_route_alignment",
+                "Cosine between the cars' net horizontal displacements in the following window",
+            ),
+            (
+                "interval_pair_route_distance_mean",
+                "Mean of both time-weighted horizontal distances to the closest observed position on the other car's interval route (uu)",
+            ),
+            (
+                "after_pair_route_distance_mean",
+                "Mean of both time-weighted horizontal distances to the closest observed position on the other car's following route (uu)",
+            ),
+            (
+                "interval_pair_ball_goal_axis_lateral_gap_mean",
+                "Time-weighted mean absolute horizontal separation perpendicular to the line from own goal-line midpoint to the ball (uu)",
+            ),
+            (
+                "interval_pair_distance_change_rate",
+                "Horizontal pair separation change from interval start to end divided by interval duration (uu/s, signed)",
+            ),
+            (
+                "before_ball_pressure_margin_mean",
+                "Time-weighted mean closest opponent ball distance minus closest teammate ball distance in the preceding window (uu, signed)",
+            ),
+            (
+                "interval_ball_pressure_margin_mean",
+                "Time-weighted mean closest opponent ball distance minus closest teammate ball distance during the interval (uu, signed)",
+            ),
+            (
+                "ball_pressure_margin_change",
+                "Following-window mean ball pressure margin minus preceding-window mean margin (uu, signed)",
+            ),
+            (
+                "before_ball_goal_distance_change",
+                "Change in ball distance to the own goal-line midpoint at floor height during the preceding window (uu, signed)",
+            ),
+            (
+                "after_distinct_ball_goal_roles_fraction",
+                "Time-weighted fraction of the following window in which different paired cars are closer to the ball and own goal-line midpoint",
+            ),
+            (
+                "after_ball_role_exchange_fraction",
+                "Time-weighted fraction of the following window in which the other paired car is closer to the ball than the car closest at the marker",
+            ),
+        ] {
+            add(
+                name.into(),
+                DataType::F32,
+                true,
+                format!("Native coverage windows within the same live play; {description}"),
+            );
+        }
+        for role in ROLES {
+            for (name, description) in [
+                (
+                    "prior_route_distance_ratio",
+                    "Time-weighted mean horizontal distance from the car to the paired teammate's closest current or earlier route position, divided by mean simultaneous horizontal separation",
+                ),
+                (
+                    "prior_route_lag_s",
+                    "Time-weighted mean elapsed time to the paired teammate's closest current or earlier route position (s)",
+                ),
+            ] {
+                add(
+                    format!("{role}_{name}"),
+                    DataType::F32,
+                    true,
+                    format!(
+                        "Native interval frames and preceding coverage window within the same live play; {description}"
+                    ),
+                );
+            }
+        }
     }
     if !stacking {
         add("subject_withdrew_first".into(), DataType::Boolean, true, "Native approach end observations within the same live play; true when subject ends the shared approach before teammate, false for the converse, null if neither withdraws earlier or a boundary is unavailable".into());

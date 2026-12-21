@@ -55,6 +55,7 @@ MODELS = {
     ("bang_with_time", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("too_far_from_play", "extra_trees"): (extra_trees_pipeline, extra_trees),
     ("double_committing", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
+    ("stacked_too_close", "svm_rbf"): (calibrated_svm.rbf, calibrated_svm.export),
 }
 
 
@@ -151,40 +152,49 @@ def train(
     )
     if set(groups[train_rows]) & set(groups[test_rows]):
         raise ValueError("A match crosses the training and test partitions")
+    fit_features, fit_labels, fit_groups = (
+        features[train_rows],
+        labels[train_rows],
+        groups[train_rows],
+    )
     weighting = settings["class_weighting"]
-    fit_parameters = {}
-    if weighting == "sqrt_balanced":
-        training_labels = labels[train_rows]
-        counts = np.bincount(training_labels, minlength=2)
-        weights = np.sqrt(len(training_labels) / (2 * counts))
-        weights /= np.mean(weights[training_labels])
-        weight_parameter = (
-            "classifier__sample_weight"
-            if settings["model"] == "extra_trees"
-            else "sample_weight"
-        )
-        fit_parameters[weight_parameter] = weights[training_labels]
+    classifier = classifier_type(**settings["hyperparameters"])
+    powers = {"sqrt_balanced": 0.5, "none": None}
+    if weighting not in powers:
+        raise ValueError("Unsupported selected recipe class weighting")
+    power = powers[weighting]
+    if power is not None:
         weighting = {
             "method": weighting,
-            "power": 0.5,
+            "power": power,
             "normalization": "mean training-row weight equals one",
-            "training_class_counts": counts.tolist(),
-            "training_class_weights": weights.tolist(),
             "fit_scope": "each fit computes weights from its own training labels",
         }
-    elif weighting != "none":
-        raise ValueError("Unsupported selected recipe class weighting")
-    classifier = classifier_type(**settings["hyperparameters"])
     if settings["model"] == "svm_rbf":
         calibrated_svm.fit(
             classifier,
-            features[train_rows],
-            labels[train_rows],
-            groups[train_rows],
-            **fit_parameters,
+            fit_features,
+            fit_labels,
+            fit_groups,
+            weight_power=power,
         )
+        if power is not None:
+            weighting["folds"] = [
+                fold.estimator.named_steps["classifier"].weighting_
+                for fold in classifier.calibrated_classifiers_
+            ]
     else:
-        classifier.fit(features[train_rows], labels[train_rows], **fit_parameters)
+        fit_parameters = {}
+        if power is not None:
+            weights, details = calibrated_svm.class_weights(fit_labels, power)
+            weighting.update(details)
+            weight_parameter = (
+                "classifier__sample_weight"
+                if settings["model"] == "extra_trees"
+                else "sample_weight"
+            )
+            fit_parameters[weight_parameter] = weights[fit_labels]
+        classifier.fit(fit_features, fit_labels, **fit_parameters)
     probabilities = classifier.predict_proba(features)[:, 1]
     graph = exporter(classifier, features)
     validation = verify(graph, features, probabilities)

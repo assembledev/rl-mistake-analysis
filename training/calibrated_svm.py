@@ -15,6 +15,32 @@ from sklearn.svm import SVC
 from training.onnx_preprocessing import register_imputer
 
 
+def class_weights(labels, power):
+    counts = np.bincount(labels, minlength=2)
+    if not counts.all():
+        raise ValueError("Weighting requires both classes")
+    weights = (len(labels) / (2 * counts)) ** power
+    weights /= weights[labels].mean()
+    return weights, {
+        "training_class_counts": counts.tolist(),
+        "training_class_weights": weights.tolist(),
+    }
+
+
+class FoldWeightedSVC(SVC):
+    """Derive weights after the calibration split, never from validation labels."""
+
+    def __init__(self, *, C, gamma, random_state, weight_power=None):
+        super().__init__(kernel="rbf", C=C, gamma=gamma, random_state=random_state)
+        self.weight_power = weight_power
+
+    def fit(self, X, y):
+        if self.weight_power is None:
+            return super().fit(X, y)
+        weights, self.weighting_ = class_weights(y, self.weight_power)
+        return super().fit(X, y, sample_weight=weights[y])
+
+
 def rbf(*, C, gamma, random_state, calibration_folds, calibration_seed):
     pipeline = Pipeline(
         [
@@ -27,11 +53,9 @@ def rbf(*, C, gamma, random_state, calibration_folds, calibration_seed):
             ("scaler", StandardScaler()),
             (
                 "classifier",
-                SVC(
-                    kernel="rbf",
+                FoldWeightedSVC(
                     C=C,
                     gamma=gamma,
-                    probability=False,
                     random_state=random_state,
                 ),
             ),
@@ -80,9 +104,11 @@ class OriginalValidationGroupKFold(StratifiedGroupKFold):
             yield fitting, validation
 
 
-def fit(model, features, labels, groups, *, original=None, **parameters):
+def fit(model, features, labels, groups, *, original=None, weight_power=None):
     if groups is None:
         raise ValueError("Calibrated SVM fitting requires replay groups")
+    model.estimator.set_params(classifier__weight_power=weight_power)
+    parameters = {}
     with config_context(enable_metadata_routing=True):
         if original is not None:
             model.cv = OriginalValidationGroupKFold(
@@ -91,8 +117,6 @@ def fit(model, features, labels, groups, *, original=None, **parameters):
                 random_state=model.cv.random_state,
             )
             parameters["original"] = original
-        model.estimator.named_steps["scaler"].set_fit_request(sample_weight=False)
-        model.estimator.named_steps["classifier"].set_fit_request(sample_weight=True)
         model.fit(features, labels, groups=groups, **parameters)
     return model
 

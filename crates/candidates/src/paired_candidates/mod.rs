@@ -7,6 +7,7 @@ use crate::live_play::{LivePlayContext, Play};
 use crate::paired_geometry::{ContactBounds, car_hitbox, contact_bounds_for};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use subtr_actor::CarHitbox;
 
 pub(crate) mod challenge;
 
@@ -23,6 +24,7 @@ pub(crate) struct SelectionPlayer<'a> {
     pub bodies: Vec<Option<&'a Body>>,
     pub tracked: Vec<bool>,
     pub activity_ids: Vec<Option<&'a str>>,
+    pub hitbox: Option<CarHitbox>,
     pub bounds: Option<ContactBounds>,
 }
 
@@ -79,6 +81,7 @@ impl<'a> SelectionContext<'a> {
                 bodies,
                 tracked,
                 activity_ids,
+                hitbox,
                 bounds: hitbox.map(contact_bounds_for),
             });
         }
