@@ -62,6 +62,8 @@ The default configuration is teammate bump `0.1.0`. Each recipe selects its exac
 
 Double Committing `0.1.0` uses three stratified, match-grouped sigmoid calibration folds. The prepared table's `split_group` column assigns recordings of the same match to one identifier. All recordings of a held-out match belong to the reserved replay list.
 
+For calibrated SVMs, each fold computes class weights from its fitting rows only. Sigmoid calibration uses unweighted original observations. The evaluation report records each fold's counts and weights. Refitting can differ from older artifacts trained with weights computed before calibration splits.
+
 Use a new output directory for each run. It retains the recipe, native fitted model, split indices, labels, probabilities, evaluation report, and package versions. The ONNX model and report are stored under `models/<kind>/<version>/`, with a root model catalog. EBM reports also retain the fitted intercept, numeric cuts, and term scores.
 
 Extra Trees learns median imputation and missing-value indicators from training rows. Its ONNX graph includes that preprocessing. The evaluation report records the fitted medians, indicator columns and tree count.
