@@ -36,7 +36,6 @@ struct Motion {
     same_role: bool,
     shared_speed: f64,
     toward_each_other: bool,
-    possible_contact: bool,
 }
 
 fn relative_gap(first: &Body, second: &Body, ball: &Body) -> Option<f64> {
@@ -83,13 +82,7 @@ fn motion(
         y: (a_velocity.y + b_velocity.y) / 2.0,
         z: 0.0,
     };
-    let center_distance = hitbox_center(first, a)?
-        .subtract(hitbox_center(second, b)?)
-        .length();
-    let contact_radius = first.bounds?.car_radius + second.bounds?.car_radius;
-    if !center_distance.is_finite()
-        || !contact_radius.is_finite()
-        || !a_velocity.x.is_finite()
+    if !a_velocity.x.is_finite()
         || !a_velocity.y.is_finite()
         || !b_velocity.x.is_finite()
         || !b_velocity.y.is_finite()
@@ -104,7 +97,6 @@ fn motion(
         same_role: a_ballward * b_ballward >= 0.0,
         shared_speed: midpoint_velocity.length(),
         toward_each_other: a_velocity.dot(gap) > 0.0 && b_velocity.dot(gap) < 0.0,
-        possible_contact: center_distance <= contact_radius,
     })
 }
 
@@ -126,7 +118,12 @@ fn predominates(
     matching > opposing
 }
 
-fn accepts(samples: &[Motion], frames: &[Metadata], marker: usize) -> bool {
+fn accepts(
+    samples: &[Motion],
+    frames: &[Metadata],
+    marker: usize,
+    possible_contact: impl FnOnce() -> Option<bool>,
+) -> bool {
     let initial_gap = samples[0].gap;
     let final_gap = samples[samples.len() - 1].gap;
     let anchor = &samples[marker];
@@ -156,10 +153,9 @@ fn accepts(samples: &[Motion], frames: &[Metadata], marker: usize) -> bool {
     }
     anchor.aligned
         && !anchor.toward_each_other
-        && !(anchor.possible_contact
-            && predominates(&samples[..=marker], &frames[..=marker], |sample| {
-                sample.toward_each_other
-            }))
+        && (!predominates(&samples[..=marker], &frames[..=marker], |sample| {
+            sample.toward_each_other
+        }) || possible_contact() == Some(false))
 }
 
 pub(crate) fn episodes(
@@ -200,7 +196,20 @@ pub(crate) fn episodes(
                     closest = gap;
                 }
             }
-            if accepts(&samples, &context.frames[start..=end], marker - start) {
+            // Only a crossing after mutual approach needs contact geometry.
+            let possible_contact = || {
+                let distance = hitbox_center(a, a.bodies[marker]?)?
+                    .subtract(hitbox_center(b, b.bodies[marker]?)?)
+                    .length();
+                let radius = a.bounds?.car_radius + b.bounds?.car_radius;
+                (distance.is_finite() && radius.is_finite()).then_some(distance <= radius)
+            };
+            if accepts(
+                &samples,
+                &context.frames[start..=end],
+                marker - start,
+                possible_contact,
+            ) {
                 result.push(Episode { start, end, marker });
             }
         }
@@ -220,19 +229,13 @@ mod tests {
         Vector { x, y, z }
     }
 
-    fn sample(
-        gap: f64,
-        same_role: bool,
-        toward_each_other: bool,
-        possible_contact: bool,
-    ) -> Motion {
+    fn sample(gap: f64, same_role: bool, toward_each_other: bool) -> Motion {
         Motion {
             gap: v(gap, 0.0, 0.0),
             aligned: true,
             same_role,
             shared_speed: 200.0,
             toward_each_other,
-            possible_contact,
         }
     }
 
@@ -310,6 +313,17 @@ mod tests {
                 marker: 2
             }]
         );
+        let mut missing = context(&frames, &ids, &cars, &ball);
+        missing.players[0].hitbox = None;
+        missing.players[0].bounds = None;
+        assert_eq!(
+            episodes(&missing, 0, 1).unwrap(),
+            vec![Episode {
+                start: 0,
+                end: 2,
+                marker: 2
+            }]
+        );
         let velocity = cars[0][1].linear_velocity.take();
         assert!(
             episodes(&context(&frames, &ids, &cars, &ball), 0, 1)
@@ -365,25 +379,25 @@ mod tests {
     #[test]
     fn converging_coverage_preserves_the_teammate_order() {
         let samples = [
-            sample(500.0, true, false, false),
-            sample(400.0, true, false, false),
-            sample(350.0, true, false, false),
+            sample(500.0, true, false),
+            sample(400.0, true, false),
+            sample(350.0, true, false),
         ];
         let frames = [
             Metadata { time: 0.0 },
             Metadata { time: 0.5 },
             Metadata { time: 1.0 },
         ];
-        assert!(accepts(&samples, &frames, 2));
+        assert!(accepts(&samples, &frames, 2, || None));
     }
 
     #[test]
     fn crossing_routes_with_contact_and_a_previous_mutual_approach_are_excluded() {
         let samples = [
-            sample(300.0, true, true, false),
-            sample(200.0, true, true, false),
-            sample(50.0, true, false, true),
-            sample(-100.0, true, false, false),
+            sample(300.0, true, true),
+            sample(200.0, true, true),
+            sample(50.0, true, false),
+            sample(-100.0, true, false),
         ];
         let frames = [
             Metadata { time: 0.0 },
@@ -391,19 +405,18 @@ mod tests {
             Metadata { time: 1.0 },
             Metadata { time: 1.5 },
         ];
-        assert!(!accepts(&samples, &frames, 2));
-        let mut samples = samples;
-        samples[2].possible_contact = false;
-        assert!(accepts(&samples, &frames, 2));
+        assert!(!accepts(&samples, &frames, 2, || Some(true)));
+        assert!(!accepts(&samples, &frames, 2, || None));
+        assert!(accepts(&samples, &frames, 2, || Some(false)));
     }
 
     #[test]
     fn role_predominance_uses_elapsed_time_and_ignores_transitions() {
         let samples = [
-            sample(300.0, true, false, false),
-            sample(300.0, true, false, false),
-            sample(300.0, false, false, false),
-            sample(300.0, false, false, false),
+            sample(300.0, true, false),
+            sample(300.0, true, false),
+            sample(300.0, false, false),
+            sample(300.0, false, false),
         ];
         let frames = [
             Metadata { time: 0.0 },
@@ -412,6 +425,6 @@ mod tests {
             Metadata { time: 1.0 },
         ];
         assert!(!predominates(&samples, &frames, |sample| sample.same_role));
-        assert!(!accepts(&samples, &frames, 1));
+        assert!(!accepts(&samples, &frames, 1, || None));
     }
 }
