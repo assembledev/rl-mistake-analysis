@@ -154,18 +154,14 @@ def train(
     )
     if set(groups[train_rows]) & set(groups[test_rows]):
         raise ValueError("A match crosses the training and test partitions")
-    original = None
-    if (
-        settings.get("augmentation") == "left_right_mirror.v1"
-        and settings["kind"] == "overcommitting"
-    ):
-        train_rows = np.concatenate((train_rows, train_rows + len(labels)))
-        features, labels, groups, original = overcommitting_augmentation.views(
-            features, labels, groups, contract["feature_names"]
-        )
-        replay_groups = np.tile(replay_groups, 2)
-    elif "augmentation" in settings:
-        raise ValueError("Unsupported selected recipe augmentation")
+    fit_rows = train_rows
+    if "augmentation" in settings:
+        if (
+            settings["augmentation"] != "left_right_mirror.v1"
+            or settings["kind"] != "overcommitting"
+        ):
+            raise ValueError("Unsupported selected recipe augmentation")
+        fit_rows = np.concatenate((train_rows, train_rows + len(labels)))
     if settings.get("fit_order") == "explicit" and fit_order is None:
         raise ValueError("This release requires the original training view order")
     if fit_order is not None:
@@ -173,47 +169,61 @@ def train(
         if (
             not isinstance(ordered, list)
             or any(type(index) is not int for index in ordered)
-            or sorted(ordered) != train_rows.tolist()
+            or sorted(ordered) != fit_rows.tolist()
         ):
             raise ValueError("Fit order must contain each training view exactly once")
-        train_rows = np.asarray(ordered)
-    weighting = settings["class_weighting"]
-    fit_parameters = {}
-    weight_powers = {"sqrt_balanced": 0.5, "balanced": 1.0}
-    if weighting in weight_powers:
-        power = weight_powers[weighting]
-        training_labels = labels[train_rows]
-        counts = np.bincount(training_labels, minlength=2)
-        weights = (len(training_labels) / (2 * counts)) ** power
-        weights /= np.mean(weights[training_labels])
-        weight_parameter = (
-            "classifier__sample_weight"
-            if settings["model"] == "extra_trees"
-            else "sample_weight"
+        fit_rows = np.asarray(ordered)
+    source_rows = fit_rows % len(labels)
+    fit_features, fit_labels, fit_groups = (
+        features[source_rows],
+        labels[source_rows],
+        groups[source_rows],
+    )
+    original = None
+    if "augmentation" in settings:
+        original = fit_rows < len(labels)
+        overcommitting_augmentation.reflect(
+            fit_features, ~original, contract["feature_names"]
         )
-        fit_parameters[weight_parameter] = weights[training_labels]
+    weighting = settings["class_weighting"]
+    classifier = classifier_type(**settings["hyperparameters"])
+    powers = {"sqrt_balanced": 0.5, "balanced": 1.0, "none": None}
+    if weighting not in powers:
+        raise ValueError("Unsupported selected recipe class weighting")
+    power = powers[weighting]
+    if power is not None:
         weighting = {
             "method": weighting,
             "power": power,
             "normalization": "mean training-row weight equals one",
-            "training_class_counts": counts.tolist(),
-            "training_class_weights": weights.tolist(),
             "fit_scope": "each fit computes weights from its own training labels",
         }
-    elif weighting != "none":
-        raise ValueError("Unsupported selected recipe class weighting")
-    classifier = classifier_type(**settings["hyperparameters"])
     if settings["model"] == "svm_rbf":
         calibrated_svm.fit(
             classifier,
-            features[train_rows],
-            labels[train_rows],
-            groups[train_rows],
-            original=original[train_rows] if original is not None else None,
-            **fit_parameters,
+            fit_features,
+            fit_labels,
+            fit_groups,
+            original=original,
+            weight_power=power,
         )
+        if power is not None:
+            weighting["folds"] = [
+                fold.estimator.named_steps["classifier"].weighting_
+                for fold in classifier.calibrated_classifiers_
+            ]
     else:
-        classifier.fit(features[train_rows], labels[train_rows], **fit_parameters)
+        fit_parameters = {}
+        if power is not None:
+            weights, details = calibrated_svm.class_weights(fit_labels, power)
+            weighting.update(details)
+            weight_parameter = (
+                "classifier__sample_weight"
+                if settings["model"] == "extra_trees"
+                else "sample_weight"
+            )
+            fit_parameters[weight_parameter] = weights[fit_labels]
+        classifier.fit(fit_features, fit_labels, **fit_parameters)
     probabilities = classifier.predict_proba(features)[:, 1]
     graph = exporter(classifier, features)
     validation = verify(graph, features, probabilities)
@@ -277,8 +287,9 @@ def train(
     if original is not None:
         report["augmentation"] = {
             "method": settings["augmentation"],
-            "original_rows": int(original.sum()),
-            "training_original_rows": int(original[train_rows].sum()),
+            "original_rows": len(labels),
+            "training_original_rows": len(train_rows),
+            "fit_rows": len(fit_rows),
             "training_views": ["original", "left_right_mirror"],
             "test_views": ["original"],
         }
@@ -327,6 +338,8 @@ def train(
     (output / "recipe.json").write_text(
         json.dumps(settings, indent=2, allow_nan=False) + "\n"
     )
+    if original is not None or fit_order is not None:
+        (output / "fit_order.json").write_text(json.dumps(fit_rows.tolist()) + "\n")
     (output / "splits.json").write_text(
         json.dumps({"train": train_rows.tolist(), "test": test_rows.tolist()}, indent=2)
         + "\n"

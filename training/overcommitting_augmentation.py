@@ -13,15 +13,7 @@ SIGNED_FEATURES = {
 }
 
 
-def views(features, labels, groups, names):
-    """Append one reflected view of every original incident in the same row order."""
-    reflected = features.copy()
-    reflected[
-        :, [index for index, name in enumerate(names) if name in SIGNED_FEATURES]
-    ] *= -1
-    return (
-        np.concatenate((features, reflected)),
-        np.tile(labels, 2),
-        np.tile(groups, 2),
-        np.repeat([True, False], len(labels)),
-    )
+def reflect(features, mirrored, names):
+    """Reflect only requested fitting rows in the training copy."""
+    signed = [name in SIGNED_FEATURES for name in names]
+    features[np.ix_(mirrored, signed)] *= -1
