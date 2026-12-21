@@ -19,6 +19,7 @@ from training.train_selected import CONFIG, partitions, train
 def test_grouped_weighted_rbf_export():
     groups = np.repeat(np.arange(12), 4)
     labels = np.tile([0, 0, 0, 1], 12)
+    labels[:3] = 1
     features = (
         np.random.default_rng(42).normal(size=(len(labels), 3)).astype(np.float32)
     )
@@ -26,15 +27,19 @@ def test_grouped_weighted_rbf_export():
     model = calibrated_svm.rbf(
         C=1.0, gamma="scale", random_state=42, calibration_folds=3, calibration_seed=43
     )
-    weights = np.sqrt(len(labels) / (2 * np.bincount(labels)))[labels]
-    weights /= weights.mean()
-    calibrated_svm.fit(model, features, labels, groups, sample_weight=weights)
+    calibrated_svm.fit(model, features, labels, groups, weight_power=0.5)
     for (fitting, calibration), fitted in zip(
         model.cv.split(features, labels, groups),
         model.calibrated_classifiers_,
         strict=True,
     ):
         assert not set(groups[fitting]) & set(groups[calibration])
+        counts = np.bincount(labels[fitting])
+        expected = 1 / np.sqrt(counts)
+        expected /= np.average(expected, weights=counts)
+        details = fitted.estimator.named_steps["classifier"].weighting_
+        assert details["training_class_counts"] == counts.tolist()
+        np.testing.assert_allclose(details["training_class_weights"], expected)
         imputed = fitted.estimator.named_steps["imputer"].transform(features[fitting])
         np.testing.assert_allclose(
             fitted.estimator.named_steps["scaler"].mean_,
